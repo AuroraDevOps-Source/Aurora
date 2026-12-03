@@ -1,0 +1,67 @@
+@using System.Text.Json.Nodes
+@using System.Text.Json
+
+<div class="availability-list equipment-type-list">
+    <table class="manifest-table equipment-type-table" aria-label="Equipment types for this plan">
+        <thead><tr><th scope="col">Use</th><th scope="col">Equipment type</th><th scope="col">Availability</th><th scope="col" class="numeric">Payload (lb)</th><th scope="col" class="numeric">Capacity (ft³)</th><th scope="col" class="numeric">Cost / mile</th><th scope="col">Departure</th><th scope="col">Latest return</th></tr></thead>
+        <tbody>
+        @foreach(var item in _types)
+        {
+            var choiceId = TypeFleetPlanning.SlotPrefix(item.Type.Code);
+            <tr @key="item.Type.Code">
+                <td class="equipment-type-check"><input id="@choiceId" type="checkbox" checked="@item.Enabled" @onchange="e=>Toggle(item,e.Value is true)" /></td>
+                <td><label class="equipment-type-name" for="@choiceId" title="@(item.Type.Code + " — " + item.Type.Description)"><strong>@item.Type.Code</strong><span>@item.Type.Description</span></label></td>
+                <td>As needed</td>
+                <td class="numeric">@item.Type.Weight?.ToString("N0")</td>
+                <td class="numeric">@item.Type.Cubes?.ToString("N0")</td>
+                <td class="numeric">@((item.Type.PerKilometer * 1.609344)?.ToString("C2"))</td>
+                <td class="equipment-type-time"><PlannerTime Label="@($"Departure for {item.Type.Description}")" Value="@item.Start" AutomaticOffset="true" ValueChanged="v=>Time(item,v,true)" /></td>
+                <td class="equipment-type-time"><PlannerTime Label="@($"Latest return for {item.Type.Description}")" Value="@item.End" AutomaticOffset="true" ValueChanged="v=>Time(item,v,false)" /></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+@if(_error is not null){<p class="alert" role="alert">@_error</p>}
+@code {
+    [Parameter] public string SourceJson {get;set;}="{}";
+    [Parameter] public EventCallback<string> OnApply {get;set;}
+    string? _loaded,_error;JsonObject _root=new();List<Choice> _types=[];
+    protected override void OnParametersSet()
+    {
+        if(_loaded==SourceJson)return;_loaded=SourceJson;_root=RoutingInput.Parse(SourceJson);
+        var active=RoutingInput.Items(_root["vehicles"]).ToArray();var all=active.Concat(RoutingInput.Items(_root["reporting"]?["unavailableVehicles"])).ToArray();
+        _types=(_root["reporting"]?["planningTypes"]?.AsObject()??new()).Select(p=>{
+            var type=p.Value!.Deserialize<EquipmentTypeDto>()!;var prefix=TypeFleetPlanning.SlotPrefix(type.Code);
+            return new Choice(type,all.Where(v=>RoutingInput.Text(v["id"])!.StartsWith(prefix,StringComparison.Ordinal)).Select(v=>(JsonObject)v.DeepClone()).ToArray(),active.Any(v=>RoutingInput.Text(v["id"])!.StartsWith(prefix,StringComparison.Ordinal)));
+        }).Where(c=>c.Slots.Length>0).ToList();
+    }
+    async Task Toggle(Choice item,bool enabled)
+    {
+        item.Enabled=enabled;
+        var active=_types.Where(t=>t.Enabled).ToArray();
+        var count=Math.Min(Math.Max(1,RoutingInput.Orders(_root).Count()),TypeFleetPlanning.MaximumRouteSlots/Math.Max(1,active.Length));
+        var pins=(_root["reporting"]?["orderDecisions"]?.AsObject()??new()).Select(p=>RoutingInput.Text(p.Value)).Where(s=>s?.StartsWith("truck:")==true).Select(s=>s![6..]).Distinct().ToArray();
+        if(active.Any(c=>pins.Count(p=>p.StartsWith(TypeFleetPlanning.SlotPrefix(c.Type.Code),StringComparison.Ordinal))>count))
+        {item.Enabled=!enabled;_error="Too many routes are manually assigned to add another type within the optimizer limit. Remove some manual assignments first.";return;}
+        foreach(var choice in active)
+        {
+            var prototype=choice.Slots[0];
+            var prefix=TypeFleetPlanning.SlotPrefix(choice.Type.Code);
+            var ids=pins.Where(p=>p.StartsWith(prefix,StringComparison.Ordinal)).Concat(Enumerable.Range(1,RoutingInput.Orders(_root).Count()).Select(i=>TypeFleetPlanning.Slot(choice.Type.Code,i))).Distinct().Take(count);
+            choice.Slots=ids.Select(id=>{var slot=(JsonObject)prototype.DeepClone();slot["id"]=id;return slot;}).ToArray();
+        }
+        await Save();
+    }
+    async Task Time(Choice item,string value,bool start)
+    {
+        try{
+            var begins=RoutingInput.Time(JsonValue.Create(start?value:item.Start));var ends=RoutingInput.Time(JsonValue.Create(start?item.End:value));
+            if(begins is null||ends is null||ends<=begins)throw new FormatException("Latest return must be after departure.");
+            foreach(var v in item.Slots)v[start?"start":"end"]![start?"earliestStartTime":"latestEndTime"]=value;
+            await Save();
+        }catch(FormatException ex){_error=ex.Message;}
+    }
+    async Task Save(){_error=null;_root["vehicles"]=new JsonArray(_types.Where(t=>t.Enabled).SelectMany(t=>t.Slots).Select(v=>v.DeepClone()).ToArray());_root["reporting"]!["unavailableVehicles"]=new JsonArray(_types.Where(t=>!t.Enabled).SelectMany(t=>t.Slots).Select(v=>v.DeepClone()).ToArray());var reports=new JsonObject();foreach(var type in _types)foreach(var slot in type.Slots)reports[RoutingInput.Text(slot["id"])!]=new JsonObject{["equipmentType"]=type.Type.Code};_root["reporting"]!["vehicles"]=reports;await OnApply.InvokeAsync(_root.ToJsonString());}
+    sealed class Choice(EquipmentTypeDto type,JsonObject[] slots,bool enabled){public EquipmentTypeDto Type=>type;public JsonObject[] Slots{get;set;}=slots;public bool Enabled{get;set;}=enabled;public string Start=>RoutingInput.Text(Slots[0]["start"]?["earliestStartTime"])!;public string End=>RoutingInput.Text(Slots[0]["end"]?["latestEndTime"])!;}
+}

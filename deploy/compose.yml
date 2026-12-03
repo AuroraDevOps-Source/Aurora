@@ -16,6 +16,8 @@ services:
     container_name: aurora-auth-api
     restart: unless-stopped
     env_file: ./private/api.env
+    extra_hosts:
+      - "covan.freightopsconnect.com:172.23.0.12"
     volumes:
       - ./private/certificates:/certificates:ro
       - dataprotection:/keys

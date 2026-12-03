@@ -5,13 +5,21 @@
 @page "/terminal-edit-preview"
 @page "/bulk-consignee-preview"
 @page "/timeline-preview"
+@page "/equipment-types-preview"
+@page "/order-editor-preview"
 @page "/aurora/{WorkspaceView}"
 @page "/aurora/manifests/new"
 @page "/aurora/manifests/{ManifestId:guid}"
 @using Microsoft.AspNetCore.Components.Web
 @inject NavigationManager Navigation
 <!DOCTYPE html><html><head><base href="/" /><meta name="viewport" content="width=device-width, initial-scale=1" /><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@@mdi/font@7.4.47/css/materialdesignicons.min.css" /><link rel="stylesheet" href="_content/MudBlazor/MudBlazor.min.css" /><style>:root{--mud-typography-default-family:"Segoe UI",Tahoma,Geneva,Verdana,sans-serif;--mud-typography-default-size:.875rem;--mud-typography-default-lineheight:1.43;--mud-palette-text-primary:#2d3748;--mud-palette-background:#f0f2f5}</style><link rel="stylesheet" href="/css/route-optimization.css" /><link rel="stylesheet" href="/css/app.css" /><link rel="stylesheet" href="/Aurora.Client.styles.css" /><HeadOutlet /></head><body><p style="padding:8px 24px;background:#fff3cd;margin:0">Local UI preview: synthetic orders and simulated PTV responses. Freight workflows save in memory only. The full application uses SSO; this test harness does not sign in.</p>
-@if (new Uri(Navigation.Uri).AbsolutePath == "/timeline-preview") {
+@if (new Uri(Navigation.Uri).AbsolutePath == "/equipment-types-preview") {
+<WorkspacePreview WorkspaceView="equipment-types" @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+}
+else if (new Uri(Navigation.Uri).AbsolutePath == "/order-editor-preview") {
+<OrderEditorPreview @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+}
+else if (new Uri(Navigation.Uri).AbsolutePath == "/timeline-preview") {
 <TimelinePreview @rendermode="new InteractiveServerRenderMode(prerender: false)" />
 }
 else if (new Uri(Navigation.Uri).AbsolutePath == "/bulk-consignee-preview") {
@@ -29,7 +37,7 @@ else if (CurrentManifestId is not null || new Uri(Navigation.Uri).AbsolutePath =
 else if (CurrentView == "planning" || new Uri(Navigation.Uri).AbsolutePath is "/wizard" or "/planner") {
 <div class="tms-workspace"><Aurora.Client.Layout.AuroraSidebar @rendermode="new InteractiveServerRenderMode(prerender: false)" /><main class="tms-main planning-workspace"><Aurora.Client.Pages.Optimization.Routing @rendermode="new InteractiveServerRenderMode(prerender: false)" /></main></div>
 }
-else if (CurrentView is not null) { <Aurora.Client.Pages.Navigation.AuroraWorkspace WorkspaceView="@CurrentView" @rendermode="new InteractiveServerRenderMode(prerender: false)" /> }
+else if (CurrentView is not null) { <WorkspacePreview WorkspaceView="@CurrentView" Local="@(new Uri(Navigation.Uri).Query == "?local=true")" @rendermode="new InteractiveServerRenderMode(prerender: false)" /> }
 else { <Harness @rendermode="RenderMode.InteractiveServer" /> }
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="/js/map.js"></script><script src="/js/workspace.js"></script><script src="_framework/blazor.web.js"></script></body></html>
 @code { [Parameter] public Guid? ManifestId { get;set; } [Parameter] public string? WorkspaceView { get; set; } private Guid? CurrentManifestId => new Uri(Navigation.Uri).AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries) is ["aurora", "manifests", var id] && Guid.TryParse(id,out var parsed) ? parsed : null; private string? CurrentView => new Uri(Navigation.Uri).AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries) is ["aurora", var view] ? view : null; }

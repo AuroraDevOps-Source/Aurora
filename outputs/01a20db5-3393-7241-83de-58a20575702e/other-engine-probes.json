@@ -1,0 +1,404 @@
+[
+  {
+    "provider": "PCMiler",
+    "sample_id": "LYK-001",
+    "query": "301 INTERMODAL PKWY BLDG 1, ATTN SAM HOUSTON, FORT WORTH, TX, 76177",
+    "requested_at_utc": "2026-11-24T13:31:04.449779+00:00",
+    "http_status": 200,
+    "response": {
+      "Err": 0,
+      "ErrString": "OK",
+      "QueryConfidence": 1,
+      "TimeInMilliseconds": 141,
+      "GridDataVersion": "GRD_ALK.NA.2026.04.22.5.1.1",
+      "CommitID": "pcmws-38.10.10.1387-6407-gb04b41e4bc5: 11/04/2026 20:45",
+      "Locations": [
+        {
+          "Address": {
+            "StreetAddress": "301 Intermodal Parkway North",
+            "LocalArea": "",
+            "City": "Fort Worth",
+            "State": "TX",
+            "StateName": "Texas",
+            "Zip": "76177",
+            "County": "Tarrant",
+            "Country": "US",
+            "CountryFullName": "United States",
+            "SPLC": null
+          },
+          "Coords": {
+            "Lat": "32.98263",
+            "Lon": "-97.326898"
+          },
+          "StreetCoords": {
+            "Lat": "32.982619",
+            "Lon": "-97.326948"
+          },
+          "Region": 4,
+          "POITypeID": 0,
+          "PersistentPOIID": -1,
+          "POIProvider": -1,
+          "SiteID": -1,
+          "ResultType": 6,
+          "ShortString": "301 Intermodal Parkway North, Fort Worth, TX, US, Tarrant 76177",
+          "GridID": 38429412,
+          "LinkID": 143,
+          "Percent": 2228,
+          "TimeZone": "GMT-6:00 CST"
+        }
+      ]
+    }
+  },
+  {
+    "provider": "MapBox",
+    "sample_id": "LYK-001",
+    "query": "301 INTERMODAL PKWY BLDG 1, ATTN SAM HOUSTON, FORT WORTH, TX, 76177",
+    "requested_at_utc": "2026-11-24T13:31:04.859104+00:00",
+    "http_status": 200,
+    "response": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "id": "dXJuOm1ieGFkci11bml0OjJlODExYmFiLWMxODktNGZhNC05MzY1LTA5ZjRjN2I3NjVjZTox",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [
+              -97.323643,
+              32.983472
+            ]
+          },
+          "properties": {
+            "mapbox_id": "dXJuOm1ieGFkci11bml0OjJlODExYmFiLWMxODktNGZhNC05MzY1LTA5ZjRjN2I3NjVjZTox",
+            "feature_type": "secondary_address",
+            "full_address": "301 Intermodal Parkway, BLDG 1, Fort Worth, Texas 76177, United States",
+            "name": "301 Intermodal Parkway, BLDG 1",
+            "name_preferred": "301 Intermodal Parkway, BLDG 1",
+            "coordinates": {
+              "longitude": -97.323643,
+              "latitude": 32.983472,
+              "accuracy": "rooftop",
+              "routable_points": [
+                {
+                  "name": "default",
+                  "latitude": 32.983276,
+                  "longitude": -97.324596
+                }
+              ]
+            },
+            "place_formatted": "Fort Worth, Texas 76177, United States",
+            "match_code": {
+              "secondary_address": "plausible",
+              "address_number": "matched",
+              "street": "matched",
+              "postcode": "matched",
+              "place": "matched",
+              "region": "matched",
+              "locality": "not_applicable",
+              "country": "inferred",
+              "confidence": "exact"
+            },
+            "context": {
+              "secondary_address": {
+                "mapbox_id": "dXJuOm1ieGFkci11bml0OjJlODExYmFiLWMxODktNGZhNC05MzY1LTA5ZjRjN2I3NjVjZTox",
+                "name": "BLDG 1",
+                "designator": "BLDG",
+                "identifier": "1",
+                "extrapolated": true
+              },
+              "address": {
+                "mapbox_id": "dXJuOm1ieGFkcjoyZTgxMWJhYi1jMTg5LTRmYTQtOTM2NS0wOWY0YzdiNzY1Y2U",
+                "address_number": "301",
+                "street_name": "Intermodal Parkway",
+                "name": "301 Intermodal Parkway"
+              },
+              "street": {
+                "mapbox_id": "dXJuOm1ieGFkci1zdHI6MmU4MTFiYWItYzE4OS00ZmE0LTkzNjUtMDlmNGM3Yjc2NWNl",
+                "name": "Intermodal Parkway"
+              },
+              "postcode": {
+                "mapbox_id": "dXJuOm1ieHBsYzpENTh1N0E",
+                "name": "76177"
+              },
+              "place": {
+                "mapbox_id": "dXJuOm1ieHBsYzpCdVpvN0E",
+                "name": "Fort Worth",
+                "wikidata_id": "Q16558"
+              },
+              "district": {
+                "mapbox_id": "dXJuOm1ieHBsYzpBVmttN0E",
+                "name": "Tarrant County",
+                "wikidata_id": "Q110412"
+              },
+              "region": {
+                "mapbox_id": "dXJuOm1ieHBsYzpBc1Rz",
+                "name": "Texas",
+                "wikidata_id": "Q1439",
+                "region_code": "TX",
+                "region_code_full": "US-TX"
+              },
+              "country": {
+                "mapbox_id": "dXJuOm1ieHBsYzpJdXc",
+                "name": "United States",
+                "wikidata_id": "Q30",
+                "country_code": "US",
+                "country_code_alpha_3": "USA"
+              }
+            }
+          }
+        },
+        {
+          "type": "Feature",
+          "id": "dXJuOm1ieHBsYzpENTh1N0E",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [
+              -97.314212,
+              32.914689
+            ]
+          },
+          "properties": {
+            "mapbox_id": "dXJuOm1ieHBsYzpENTh1N0E",
+            "feature_type": "postcode",
+            "full_address": "Fort Worth, Texas 76177, United States",
+            "name": "76177",
+            "name_preferred": "76177",
+            "coordinates": {
+              "longitude": -97.314212,
+              "latitude": 32.914689
+            },
+            "place_formatted": "Fort Worth, Texas, United States",
+            "bbox": [
+              -97.348819,
+              32.878696,
+              -97.235254,
+              33.047165
+            ],
+            "context": {
+              "place": {
+                "mapbox_id": "dXJuOm1ieHBsYzpCdVpvN0E",
+                "name": "Fort Worth",
+                "wikidata_id": "Q16558"
+              },
+              "district": {
+                "mapbox_id": "dXJuOm1ieHBsYzpBVmttN0E",
+                "name": "Tarrant County",
+                "wikidata_id": "Q110412"
+              },
+              "region": {
+                "mapbox_id": "dXJuOm1ieHBsYzpBc1Rz",
+                "name": "Texas",
+                "wikidata_id": "Q1439",
+                "region_code": "TX",
+                "region_code_full": "US-TX"
+              },
+              "country": {
+                "mapbox_id": "dXJuOm1ieHBsYzpJdXc",
+                "name": "United States",
+                "wikidata_id": "Q30",
+                "country_code": "US",
+                "country_code_alpha_3": "USA"
+              },
+              "postcode": {
+                "mapbox_id": "dXJuOm1ieHBsYzpENTh1N0E",
+                "name": "76177"
+              }
+            }
+          }
+        },
+        {
+          "type": "Feature",
+          "id": "dXJuOm1ieGFkci1zdHI6OTY2M2E4ZGYtMmE5ZS00ZjBiLTliZTQtYWQyYzM0ZTBhNWE0",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [
+              -97.328053,
+              32.837457
+            ]
+          },
+          "properties": {
+            "mapbox_id": "dXJuOm1ieGFkci1zdHI6OTY2M2E4ZGYtMmE5ZS00ZjBiLTliZTQtYWQyYzM0ZTBhNWE0",
+            "feature_type": "street",
+            "full_address": "Northeast Parkway, Fort Worth, Texas 76106, United States",
+            "name": "Northeast Parkway",
+            "name_preferred": "Northeast Parkway",
+            "coordinates": {
+              "longitude": -97.328053,
+              "latitude": 32.837457
+            },
+            "place_formatted": "Fort Worth, Texas 76106, United States",
+            "context": {
+              "street": {
+                "mapbox_id": "dXJuOm1ieGFkci1zdHI6OTY2M2E4ZGYtMmE5ZS00ZjBiLTliZTQtYWQyYzM0ZTBhNWE0",
+                "name": "Northeast Parkway"
+              },
+              "postcode": {
+                "mapbox_id": "dXJuOm1ieHBsYzpENW91N0E",
+                "name": "76106"
+              },
+              "locality": {
+                "mapbox_id": "dXJuOm1ieHBsYzpMSmFxN0E",
+                "name": "Northside Fort Worth"
+              },
+              "place": {
+                "mapbox_id": "dXJuOm1ieHBsYzpCdVpvN0E",
+                "name": "Fort Worth",
+                "wikidata_id": "Q16558"
+              },
+              "district": {
+                "mapbox_id": "dXJuOm1ieHBsYzpBVmttN0E",
+                "name": "Tarrant County",
+                "wikidata_id": "Q110412"
+              },
+              "region": {
+                "mapbox_id": "dXJuOm1ieHBsYzpBc1Rz",
+                "name": "Texas",
+                "wikidata_id": "Q1439",
+                "region_code": "TX",
+                "region_code_full": "US-TX"
+              },
+              "country": {
+                "mapbox_id": "dXJuOm1ieHBsYzpJdXc",
+                "name": "United States",
+                "wikidata_id": "Q30",
+                "country_code": "US",
+                "country_code_alpha_3": "USA"
+              }
+            }
+          }
+        },
+        {
+          "type": "Feature",
+          "id": "dXJuOm1ieGFkci1zdHI6ZDcwMzE1OGEtMjdlYS00YWQ4LWFhNzMtYWY1YThlMTRhZmVi",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [
+              -97.349844,
+              33.007557
+            ]
+          },
+          "properties": {
+            "mapbox_id": "dXJuOm1ieGFkci1zdHI6ZDcwMzE1OGEtMjdlYS00YWQ4LWFhNzMtYWY1YThlMTRhZmVi",
+            "feature_type": "street",
+            "full_address": "Intermodal Parkway, Haslet, Texas 76052, United States",
+            "name": "Intermodal Parkway",
+            "name_preferred": "Intermodal Parkway",
+            "coordinates": {
+              "longitude": -97.349844,
+              "latitude": 33.007557
+            },
+            "place_formatted": "Haslet, Texas 76052, United States",
+            "context": {
+              "street": {
+                "mapbox_id": "dXJuOm1ieGFkci1zdHI6ZDcwMzE1OGEtMjdlYS00YWQ4LWFhNzMtYWY1YThlMTRhZmVi",
+                "name": "Intermodal Parkway"
+              },
+              "postcode": {
+                "mapbox_id": "dXJuOm1ieHBsYzpENVZ1N0E",
+                "name": "76052"
+              },
+              "place": {
+                "mapbox_id": "dXJuOm1ieHBsYzpDSVZvN0E",
+                "name": "Haslet",
+                "wikidata_id": "Q972601"
+              },
+              "district": {
+                "mapbox_id": "dXJuOm1ieHBsYzpYOGJz",
+                "name": "Denton County",
+                "wikidata_id": "Q109265"
+              },
+              "region": {
+                "mapbox_id": "dXJuOm1ieHBsYzpBc1Rz",
+                "name": "Texas",
+                "wikidata_id": "Q1439",
+                "region_code": "TX",
+                "region_code_full": "US-TX"
+              },
+              "country": {
+                "mapbox_id": "dXJuOm1ieHBsYzpJdXc",
+                "name": "United States",
+                "wikidata_id": "Q30",
+                "country_code": "US",
+                "country_code_alpha_3": "USA"
+              }
+            }
+          }
+        },
+        {
+          "type": "Feature",
+          "id": "dXJuOm1ieGFkci1zdHI6NTI4MTdhMmEtMTQ5My00ZDQ2LThkNmMtNWJmMWE4NTFlYTIz",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [
+              -97.218549,
+              32.999427
+            ]
+          },
+          "properties": {
+            "mapbox_id": "dXJuOm1ieGFkci1zdHI6NTI4MTdhMmEtMTQ5My00ZDQ2LThkNmMtNWJmMWE4NTFlYTIz",
+            "feature_type": "street",
+            "full_address": "Northwest Parkway, Roanoke, Texas 76262, United States",
+            "name": "Northwest Parkway",
+            "name_preferred": "Northwest Parkway",
+            "coordinates": {
+              "longitude": -97.218549,
+              "latitude": 32.999427
+            },
+            "place_formatted": "Roanoke, Texas 76262, United States",
+            "context": {
+              "street": {
+                "mapbox_id": "dXJuOm1ieGFkci1zdHI6NTI4MTdhMmEtMTQ5My00ZDQ2LThkNmMtNWJmMWE4NTFlYTIz",
+                "name": "Northwest Parkway"
+              },
+              "postcode": {
+                "mapbox_id": "dXJuOm1ieHBsYzpENlZ1N0E",
+                "name": "76262"
+              },
+              "place": {
+                "mapbox_id": "dXJuOm1ieHBsYzpFSzRvN0E",
+                "name": "Roanoke",
+                "wikidata_id": "Q969223",
+                "alternate": {
+                  "mapbox_id": "dXJuOm1ieHBsYzpDZ1hvN0E",
+                  "name": "Keller"
+                }
+              },
+              "district": {
+                "mapbox_id": "dXJuOm1ieHBsYzpYOGJz",
+                "name": "Denton County",
+                "wikidata_id": "Q109265"
+              },
+              "region": {
+                "mapbox_id": "dXJuOm1ieHBsYzpBc1Rz",
+                "name": "Texas",
+                "wikidata_id": "Q1439",
+                "region_code": "TX",
+                "region_code_full": "US-TX"
+              },
+              "country": {
+                "mapbox_id": "dXJuOm1ieHBsYzpJdXc",
+                "name": "United States",
+                "wikidata_id": "Q30",
+                "country_code": "US",
+                "country_code_alpha_3": "USA"
+              }
+            }
+          }
+        }
+      ],
+      "attribution": "\u00a9 2026 Mapbox and its suppliers. All rights reserved. Use of this data is subject to the Mapbox Terms of Service. (https://www.mapbox.com/about/maps/)"
+    }
+  },
+  {
+    "provider": "Google",
+    "sample_id": "LYK-001",
+    "query": "301 INTERMODAL PKWY BLDG 1, ATTN SAM HOUSTON, FORT WORTH, TX, 76177",
+    "requested_at_utc": "2026-11-24T13:31:05.408365+00:00",
+    "http_status": 200,
+    "response": {
+      "error_message": "The provided API key is invalid. ",
+      "results": [],
+      "status": "REQUEST_DENIED"
+    }
+  }
+]

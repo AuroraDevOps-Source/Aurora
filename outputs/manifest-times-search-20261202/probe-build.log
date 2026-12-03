@@ -1,0 +1,10 @@
+  Determining projects to restore...
+  Restored D:\Development\Aurora\outputs\manifest-times-search-20261202\probe\ManifestProbe.csproj (in 415 ms).
+  5 of 6 projects are up-to-date for restore.
+  Aurora.Contracts -> D:\Development\Aurora\outputs\release-20261202-manifest-times-search-1\source\src\Aurora.Contracts\bin\Release\net10.0\Aurora.Contracts.dll
+  Aurora.Infrastructure -> D:\Development\Aurora\outputs\release-20261202-manifest-times-search-1\source\src\Aurora.Infrastructure\bin\Release\net10.0\Aurora.Infrastructure.dll
+  Aurora.Modules.Sync -> D:\Development\Aurora\outputs\release-20261202-manifest-times-search-1\source\src\Aurora.Modules.Sync\bin\Release\net10.0\Aurora.Modules.Sync.dll
+  Aurora.Modules.Routing -> D:\Development\Aurora\outputs\release-20261202-manifest-times-search-1\source\src\Aurora.Modules.Routing\bin\Release\net10.0\Aurora.Modules.Routing.dll
+  Aurora.Integrations.Nova -> D:\Development\Aurora\outputs\release-20261202-manifest-times-search-1\source\src\Aurora.Integrations.Nova\bin\Release\net10.0\Aurora.Integrations.Nova.dll
+  ManifestProbe -> D:\Development\Aurora\outputs\manifest-times-search-20261202\probe\bin\Release\net10.0\ManifestProbe.dll
+  ManifestProbe -> D:\Development\Aurora\outputs\manifest-times-search-20261202\probe\publish\

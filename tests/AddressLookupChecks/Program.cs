@@ -37,6 +37,52 @@ NovaMasterDocument Current(NovaMasterEdit edit) => new("MHT","rev",edit.Values.S
 var found = await lookup.Resolve("terminals",input,Current(input),default);
 Check(found.Warning is null && found.Edit.Values["LM_LATITUDE"]=="42.9171", "missing coordinates looked up");
 Check(input.Values["LM_LATITUDE"]=="0", "request not mutated");
+void CheckRequest(string? country, string? state, string? city, string? postalCode, string street, string? houseNumber)
+{
+    Check(handler.LastMethod == HttpMethod.Get && handler.LastUri!.GetLeftPart(UriPartial.Path) == "https://api.myptv.com/geocoding/v1/locations/by-address",
+        "lookup uses the synchronous structured PTV endpoint");
+    Check(handler.LastApiKey == "test", "structured lookup authenticates with the API key header");
+    var query = System.Web.HttpUtility.ParseQueryString(handler.LastUri!.Query);
+    Check(query["country"] == country && query["state"] == state && query["locality"] == city && query["postalCode"] == postalCode,
+        "country, state, city and postal code reach PTV as separate fields");
+    Check(query["street"] == street && query["houseNumber"] == houseNumber,
+        "street and house number reach PTV without losing address text");
+    Check(query.AllKeys.All(k => k is "country" or "state" or "locality" or "postalCode" or "street" or "houseNumber"),
+        "lookup sends only structured address parameters");
+}
+CheckRequest("US", "NH", "Londonderry", "03053", "Liberty Drive", "14");
+foreach (var sample in new[] {
+    (Address: "301 INTERMODAL PKWY", Street: "INTERMODAL PKWY", Number: "301"),
+    (Address: "38 JEANNE DRIVE", Street: "JEANNE DRIVE", Number: "38"),
+    (Address: "4418 BLUEBONNET DR", Street: "BLUEBONNET DR", Number: "4418"),
+    (Address: "12A Main Street", Street: "Main Street", Number: "12A"),
+    (Address: "12-14 Main Street", Street: "Main Street", Number: "12-14"),
+    (Address: "12 1/2 Main Street", Street: "Main Street", Number: "12 1/2"),
+    (Address: "42nd Street", Street: "42nd Street", Number: (string?)null),
+    (Address: "US Route 60", Street: "US Route 60", Number: (string?)null),
+    (Address: "Hauptstrasse 12", Street: "Hauptstrasse 12", Number: (string?)null)
+})
+{
+    await lookup.LookUpTerminal(input with { Values = new(input.Values) { ["LM_ADDR1"] = sample.Address } }, default);
+    CheckRequest("US", "NH", "Londonderry", "03053", sample.Street, sample.Number);
+}
+var detailed = input with { Values = new(input.Values) {
+    ["LM_ADDR1"] = " 14 St. John's & Queen+Road ", ["LM_ADDR2"] = "Suite 200", ["LM_ADDR3"] = "Building B",
+    ["LM_CITY"] = " L'Anse & Bay ", ["LM_STATE"] = " NH ", ["LM_ZIP"] = " 03053-1234 ", ["LM_COUNTRY"] = " US "
+} };
+var detailedResult = await lookup.Resolve("terminals", detailed, null, default);
+CheckRequest("US", "NH", "L'Anse & Bay", "03053-1234", "St. John's & Queen+Road", "14");
+Check(detailedResult.Edit.Values["LM_ADDR1"] == detailed.Values["LM_ADDR1"]
+    && detailedResult.Edit.Values["LM_ADDR2"] == "Suite 200" && detailedResult.Edit.Values["LM_ADDR3"] == "Building B",
+    "structured lookup preserves the original address and secondary details in the record");
+await lookup.LookUpTerminal(input with { Values = new(input.Values) { ["LM_CITY"] = null, ["LM_STATE"] = " ", ["LM_COUNTRY"] = null } }, default);
+CheckRequest(null, null, null, "03053", "Liberty Drive", "14");
+await lookup.LookUpTerminal(input with { Values = new(input.Values) { ["LM_ZIP"] = " " } }, default);
+CheckRequest("US", "NH", "Londonderry", null, "Liberty Drive", "14");
+var accountInput = new NovaMasterEdit("rev", selectedAccount.Fields.ToDictionary(f => f.Key, f => f.Value));
+await lookup.Resolve("accounts", accountInput, null, default);
+CheckRequest("US", "NH", "Londonderry", "03053", "Liberty Drive", "14");
+Console.WriteLine("Structured address request checks passed.");
 var count=handler.Count;
 await lookup.Resolve("terminals",found.Edit,Current(found.Edit),default);
 Check(handler.Count==count,"unchanged valid location preserved");
@@ -71,6 +117,7 @@ NovaRecordDocument OrderCurrent(NovaRecordEdit edit)=>new(1,"Order","rev",edit.V
 count=handler.Count;
 var resolved=await lookup.ResolveOrder(order,null,default);
 Check(handler.Count==count+2 && resolved.Warnings.Length==0,"new order resolves pickup and delivery");
+CheckRequest("US", "NH", "Londonderry", "03053", "Liberty Drive", "14");
 Check(resolved.Edit.Values["delivery"]["OPS_LATITUDE"]=="42.9171" && order.Values["delivery"]["OPS_LATITUDE"]=="0","resolved point saved without mutating input");
 count=handler.Count;
 var existingMissing=await lookup.ResolveOrder(order,OrderCurrent(order),default);
@@ -140,6 +187,7 @@ Console.WriteLine("Terminal coordinate editing and lookup checks passed.");
 handler.Timeout=false;handler.Status=HttpStatusCode.OK;handler.Body="{\"locations\":["+match+"]}";
 var stopLookup=await lookup.LookUpOrderAddress(address,default);
 Check(stopLookup.Error is null && stopLookup.Latitude=="42.9171","order address lookup maps stop address fields");
+CheckRequest("US", "NH", "Londonderry", "03053", "Liberty Drive", "14");
 var explicitOrder=resolved.Edit with { CoordinateParts=["delivery"], Values=resolved.Edit.Values.ToDictionary(p=>p.Key,p=>new Dictionary<string,string?>(p.Value)) };
 explicitOrder.Values["delivery"]["OPS_LATITUDE"]="43";
 explicitOrder.Values["delivery"]["OPS_LONGITUDE"]="-70";
@@ -195,9 +243,12 @@ Console.WriteLine("Interpolated address checks passed.");
 sealed class LookupHandler : HttpMessageHandler
 {
     public string Body="";public int Count;public HttpStatusCode Status=HttpStatusCode.OK;public bool Timeout;
+    public Uri? LastUri;public HttpMethod? LastMethod;public string? LastApiKey;
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
     {
         Count++;
+        LastUri=request.RequestUri;LastMethod=request.Method;
+        LastApiKey=request.Headers.TryGetValues("ApiKey",out var keys)?keys.Single():null;
         if(Timeout)throw new TaskCanceledException();
         return Task.FromResult(new HttpResponseMessage(Status) { Content=new StringContent(Body) });
     }

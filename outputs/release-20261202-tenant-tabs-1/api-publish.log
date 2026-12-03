@@ -1,0 +1,20 @@
+  Determining projects to restore...
+  Restored D:\Development\Aurora\outputs\release-20261202-tenant-tabs-1\source\src\Aurora.Contracts\Aurora.Contracts.csproj (in 138 ms).
+D:\Development\Aurora\outputs\release-20261202-tenant-tabs-1\source\src\Aurora.Api\Aurora.Api.csproj : warning NU1902: Package 'System.Security.Cryptography.Pkcs' 9.0.0 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-2fmv-rv2c-59x7
+D:\Development\Aurora\outputs\release-20261202-tenant-tabs-1\source\src\Aurora.Api\Aurora.Api.csproj : warning NU1903: Package 'System.Security.Cryptography.Pkcs' 9.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-846f-f764-76mx
+  Restored D:\Development\Aurora\outputs\release-20261202-tenant-tabs-1\source\src\Aurora.Infrastructure\Aurora.Infrastructure.csproj (in 706 ms).
+  Restored D:\Development\Aurora\outputs\release-20261202-tenant-tabs-1\source\src\Aurora.Integrations.FreightOps\Aurora.Integrations.FreightOps.csproj (in 720 ms).
+  Restored D:\Development\Aurora\outputs\release-20261202-tenant-tabs-1\source\src\Aurora.Modules.Routing\Aurora.Modules.Routing.csproj (in 719 ms).
+  Restored D:\Development\Aurora\outputs\release-20261202-tenant-tabs-1\source\src\Aurora.Modules.Sync\Aurora.Modules.Sync.csproj (in 720 ms).
+  Restored D:\Development\Aurora\outputs\release-20261202-tenant-tabs-1\source\src\Aurora.Integrations.Nova\Aurora.Integrations.Nova.csproj (in 721 ms).
+  Restored D:\Development\Aurora\outputs\release-20261202-tenant-tabs-1\source\src\Aurora.Api\Aurora.Api.csproj (in 993 ms).
+D:\Development\Aurora\outputs\release-20261202-tenant-tabs-1\source\src\Aurora.Api\Aurora.Api.csproj : warning NU1902: Package 'System.Security.Cryptography.Pkcs' 9.0.0 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-2fmv-rv2c-59x7
+D:\Development\Aurora\outputs\release-20261202-tenant-tabs-1\source\src\Aurora.Api\Aurora.Api.csproj : warning NU1903: Package 'System.Security.Cryptography.Pkcs' 9.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-846f-f764-76mx
+  Aurora.Infrastructure -> D:\Development\Aurora\outputs\release-20261202-tenant-tabs-1\source\src\Aurora.Infrastructure\bin\Release\net10.0\Aurora.Infrastructure.dll
+  Aurora.Contracts -> D:\Development\Aurora\outputs\release-20261202-tenant-tabs-1\source\src\Aurora.Contracts\bin\Release\net10.0\Aurora.Contracts.dll
+  Aurora.Modules.Sync -> D:\Development\Aurora\outputs\release-20261202-tenant-tabs-1\source\src\Aurora.Modules.Sync\bin\Release\net10.0\Aurora.Modules.Sync.dll
+  Aurora.Integrations.FreightOps -> D:\Development\Aurora\outputs\release-20261202-tenant-tabs-1\source\src\Aurora.Integrations.FreightOps\bin\Release\net10.0\Aurora.Integrations.FreightOps.dll
+  Aurora.Modules.Routing -> D:\Development\Aurora\outputs\release-20261202-tenant-tabs-1\source\src\Aurora.Modules.Routing\bin\Release\net10.0\Aurora.Modules.Routing.dll
+  Aurora.Integrations.Nova -> D:\Development\Aurora\outputs\release-20261202-tenant-tabs-1\source\src\Aurora.Integrations.Nova\bin\Release\net10.0\Aurora.Integrations.Nova.dll
+  Aurora.Api -> D:\Development\Aurora\outputs\release-20261202-tenant-tabs-1\source\src\Aurora.Api\bin\Release\net10.0\Aurora.Api.dll
+  Aurora.Api -> D:\Development\Aurora\outputs\release-20261202-tenant-tabs-1\api\

@@ -1,0 +1,2 @@
+FROM aurora-auth-web:20261201-review-save-roads-1
+COPY web/ /usr/share/nginx/html/

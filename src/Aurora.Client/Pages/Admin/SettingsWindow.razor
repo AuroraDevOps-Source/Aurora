@@ -17,7 +17,7 @@
    @if(EditTenant && settings.Navigation is {} menu)
    {
     <fieldset class="edit-group tenant-menu-options"><legend>Top menu</legend>
-     <p>Show these tabs for this tenant. Each user's existing product access still applies.</p>
+     <p>Show these tabs for everyone in this tenant.</p>
      <label><input type="checkbox" @bind="menu.Optimization" /> Optimization</label>
      <label><input type="checkbox" @bind="menu.DataEntry" /> Data Entry</label>
      <label><input type="checkbox" @bind="menu.FreightOps" /> FreightOps</label>
@@ -42,9 +42,11 @@
     @if (_novaConnected){<p role="status">Connected to the entered database.</p>}
    </fieldset>
    <fieldset class="edit-group"><legend>FreightOps</legend>
+    <label><input type="checkbox" checked="@(settings.FreightOps.UseForDataEntry==true)" @onchange="e=>settings.FreightOps.UseForDataEntry=(bool)e.Value!" /> Create Data Entry orders in FreightOps</label>
     <label class="field">API URL<input type="url" @bind="settings.FreightOps.ApiUrl" autocomplete="off" /></label>
-    <label class="field">User ID (optional)<input @bind="settings.FreightOps.UserName" autocomplete="off" /></label>
-    <label class="field">Password (optional)<input type="password" @bind="settings.FreightOps.Password" autocomplete="new-password" placeholder="@(settings.FreightOps.HasPassword?"Saved - leave blank to keep":"Password")" /></label>
+    <label class="field">User ID<input @bind="settings.FreightOps.UserName" autocomplete="off" /></label>
+    <label class="field">Password<input type="password" @bind="settings.FreightOps.Password" autocomplete="new-password" placeholder="@(settings.FreightOps.HasPassword?"Saved - leave blank to keep":"Password")" /></label>
+    <p class="preview-footnote">User ID and password are required for Data Entry to convert documents and create FreightOps orders.</p>
    </fieldset>
    <fieldset class="edit-group"><legend>DispatchTrack</legend>
     <label class="field">API URL<input @bind="settings.DispatchTrack.ApiUrl" /></label>

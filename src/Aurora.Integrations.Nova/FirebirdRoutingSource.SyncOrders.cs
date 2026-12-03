@@ -70,11 +70,8 @@ public sealed partial class FirebirdRoutingSource
         var pickupWork=_syncPickupStatuses!.Contains((int)header.Status);
         data["WorkType"]=pickupWork?"Pickup":"Delivery";
         data["NativeOrderId"]=id;data["UseConsigneeAddress"]=true;
-        if(mapping is null || mapping.Revision=="legacy-snapshot")
-        {
-            var routing=await OrderRouting([id],ct);
-            if(routing.TryGetValue(id,out var savedRouting))data["ReceivingTerminal"]=savedRouting.ReceivingTerminal;
-        }
+        var routing=await OrderRouting([id],ct);
+        data["ReceivingTerminal"]=pickupWork?null:routing.GetValueOrDefault(id)?.ReceivingTerminal;
         var activeStop=pickupWork?pickup:delivery;
 
         await NativeProjection(db,tx,"OPS_STOP_REC","OPS_STOP_ID",pickup.Id,SyncPickupFields,data,ct);
@@ -138,6 +135,7 @@ public sealed partial class FirebirdRoutingSource
             }
         // Keep Aurora's structured planning metadata out of editable human notes.
         details["Notes"]=ManifestNotes.Read(row.Notes);
+        details["RequiredEquipmentType"]=JsonSerializer.SerializeToNode(ManifestNotes.EquipmentRequirement(row.Notes));
         details["OptimizationLocked"]=ManifestNotes.OptimizationLocked(row.Notes);
         details["ReturnDate"]=ManifestNotes.TripUntil(row.Notes)?.ToString("yyyy-MM-dd");
         var dispatchState=await DispatchDocument(db,tx,id,false,ct);

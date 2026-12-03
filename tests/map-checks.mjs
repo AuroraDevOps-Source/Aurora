@@ -12,9 +12,10 @@ const context = {
     L: {
         map: () => { const map = { layers: new Set(), removeLayer(layer) { this.layers.delete(layer); }, fitBounds(bounds) { this.bounds = bounds; }, setView() {}, invalidateSize() {}, remove() {} }; maps.push(map); return map; },
         control: { zoom: () => layerObject() }, tileLayer: () => layerObject(),
-        layerGroup: () => { const layer = { ...layerObject(), layers: new Set() }; routeLayers.push(layer); return layer; },
+        layerGroup: () => { const layer = { ...layerObject(), layers: new Set(), removeLayer(item) { this.layers.delete(item); } }; routeLayers.push(layer); return layer; },
         polyline: points => { routeLineCount++; const line = { ...layerObject(), points, setLatLngs(value) { this.points = value; } }; lines.push(line); return line; }, divIcon: options => options,
         marker: (point, options) => { const marker = { ...layerObject(), point, options }; markers.push(marker); return marker; },
+        circleMarker: (point, options) => ({ ...layerObject(), point, options }),
         latLngBounds: points => ({ points, isValid: () => points.length > 0 })
     }
 };
@@ -98,10 +99,29 @@ context.window.routeMap.setMode(true);
 assert.equal(firstLine.points.length, 3, 'road geometry is reused across toggles');
 assert.equal(markers.length, markerCount, 'toggle preserves every marker');
 assert.equal(maps.length, mapCount, 'toggle does not rebuild map');
+const selectedRoadLayer = routeLayers.at(-2);
+context.window.routeMap.setRoadRoute('A', [{ latitude: 39, longitude: -94 }, { latitude: 40, longitude: -95 }], [
+    { description: '<b>Restricted road</b>', latitude: 39, longitude: -94, points: [{ latitude: 39, longitude: -94 }, { latitude: 39.1, longitude: -94.1 }] },
+    { description: 'Gate', latitude: 39.2, longitude: -94.2, points: [] }
+]);
+const restrictionSegment = lines.at(-1);
+const gate = [...selectedRoadLayer.layers].find(layer => layer.popup === 'Gate');
+assert.ok(selectedRoadLayer.layers.has(restrictionSegment), 'restricted segment is visible on its route');
+assert.ok(gate, 'point restriction is marked');
+assert.match(restrictionSegment.popup, /&lt;b&gt;/, 'restriction popup escapes provider text');
+context.window.routeMap.setMode(false);
+assert.equal(selectedRoadLayer.layers.has(restrictionSegment), false, 'road restrictions are hidden in bird’s-eye view');
+assert.equal(selectedRoadLayer.layers.has(gate), false, 'point restrictions are hidden in bird’s-eye view');
+context.window.routeMap.setMode(true);
+assert.equal(selectedRoadLayer.layers.has(restrictionSegment), true, 'returning to roads restores restrictions');
+context.window.routeMap.filter('B');
+assert.equal(roadMap.layers.has(selectedRoadLayer), false, 'restrictions follow manifest filtering');
+context.window.routeMap.setRoadRoute('A', [{ latitude: 39, longitude: -94 }, { latitude: 40, longitude: -95 }]);
+assert.equal(selectedRoadLayer.layers.has(restrictionSegment), false, 'replacing road geometry clears old restrictions');
 context.window.routeMap.dispose();
 context.window.routeMap.setRoadRoute('A', []);
 context.window.routeMap.setMode(true);
-console.log('12 road-view checks passed: geometry, bounds, toggles, caching, filtering, and disposal.');
+console.log('20 road-view checks passed: geometry, restrictions, bounds, toggles, caching, filtering, and disposal.');
 
 context.window.routeMap.render('map', {
     routes: [{ vehicle: 'Manifest 11980', color: '#2563eb', stops: [

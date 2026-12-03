@@ -234,6 +234,8 @@ builder.Services.AddHttpClient<IInvitationEmail, ResendInvitationEmail>(client =
 builder.Services.AddScoped<TenantSettingsService>();
 builder.Services.AddScoped<OrderImportHistoryStore>();
 builder.Services.AddScoped<OrderDocumentConversion>();
+builder.Services.AddScoped<FreightOpsDocumentGateway>();
+builder.Services.AddHttpClient("FreightOpsDocuments").ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<DocumentMappingStore>();
 builder.Services.AddScoped<AppLog>();
 builder.Services.AddScoped<Microsoft.Extensions.Options.IOptions<Aurora.Integrations.Nova.FirebirdRoutingOptions>>(sp =>
@@ -346,6 +348,7 @@ loggedApi.MapLauncherEndpoints();
 loggedApi.MapRoutingEndpoints();
 loggedApi.MapOrderWorkspaceEndpoints();
 loggedApi.MapImportedOrderEndpoints();
+loggedApi.MapFreightOpsDocuments();
 loggedApi.MapTmsEndpoints();
 loggedApi.MapSynchronizationEndpoints();
 loggedApi.MapWorkspaceResetEndpoints();

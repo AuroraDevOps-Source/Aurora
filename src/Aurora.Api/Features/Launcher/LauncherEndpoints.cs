@@ -8,31 +8,14 @@ namespace Aurora.Api.Features.Launcher;
 public static class LauncherEndpoints
 {
     /// <summary>
-    /// Products this tenant has bought, and whether the signed-in user holds any role in each.
-    /// Drives the launcher tiles. Deliberately an endpoint rather than a token claim: an
-    /// entitlement list in the token goes stale the moment a product is bought or cancelled,
-    /// and would grow the token for every request that never needs it.
+    /// Enabled company tabs and their public URLs, identical for every company member.
     /// </summary>
     private const string Sql =
         """
-        SELECT p.code                                   AS "Code",
-               p.name                                   AS "Name",
-               p.description                            AS "Description",
-               tp.instance_url                          AS "Url",
-               EXISTS (
-                   SELECT 1
-                   FROM "AspNetUserRoles" ur
-                   JOIN "AspNetRoles" r ON r."Id" = ur."RoleId"
-                   WHERE ur."UserId"   = @UserId
-                     AND ur."TenantId" = @TenantId
-                     AND r."Name" LIKE (CASE WHEN p.code = 'nova' THEN 'aurora' ELSE p.role_prefix END) || ':%'
-               )                                        AS "HasAccess"
-        FROM tenant_product tp
-        JOIN product p ON p.code = tp.product_code
-        WHERE tp.tenant_id = @TenantId
-          AND tp.is_active
-          AND p.code <> 'auroratms'
-        ORDER BY p.sort_order;
+        SELECT code AS "Code",name AS "Name",description AS "Description",
+               CASE WHEN code='hub' THEN COALESCE(url,@hubUrl) ELSE url END AS "Url",
+               true AS "HasAccess"
+        FROM public.aurora_tenant_applications();
         """;
 
     public static void MapLauncherEndpoints(this IEndpointRouteBuilder app)
@@ -55,14 +38,14 @@ public static class LauncherEndpoints
 
         group.MapGet("/products", async (
             NpgsqlConnectionFactory connectionFactory,
-            ITenantContext tenantContext,
+            IConfiguration configuration,
             CancellationToken cancellationToken) =>
         {
             await using var connection = await connectionFactory.OpenConnectionAsync(cancellationToken);
 
             var products = await connection.QueryAsync<ProductDto>(new CommandDefinition(
                 Sql,
-                new { UserId = tenantContext.UserId, TenantId = tenantContext.TenantId },
+                new { hubUrl = configuration["Products:HubUrl"] },
                 cancellationToken: cancellationToken));
 
             return Results.Ok(products.AsList());

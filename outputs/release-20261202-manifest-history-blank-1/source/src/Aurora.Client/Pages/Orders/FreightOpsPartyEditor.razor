@@ -1,0 +1,32 @@
+<fieldset class="edit-group">
+ <legend>@Label</legend>
+ <div class="manifest-edit-grid">
+  <label class="field">Account code<input @bind="Party.Code" maxlength="128" required /></label>
+  <label class="field">Name<input @bind="Party.Name" maxlength="200" required /></label>
+  @if(Match is {Candidates.Length:>0} && Match.Status!="matched")
+  {
+   <label class="field">Matching FreightOps accounts<select value="" @onchange="SelectAccount"><option value="">Choose an account or enter its code</option>
+    @foreach(var item in Match.Candidates.DistinctBy(c=>c.Code)){<option value="@item.Code">@item.Code · @item.Name · @item.Address?.City</option>}
+   </select></label>
+  }
+  <label class="field">Street<input @bind="Party.Address.Address1" maxlength="200" /></label>
+  <label class="field">Address 2<input @bind="Party.Address.Address2" maxlength="200" /></label>
+  <label class="field">Apt / suite<input @bind="Party.Address.AptSuite" maxlength="100" /></label>
+  <label class="field">City<input @bind="Party.Address.City" maxlength="100" /></label>
+  <label class="field">State<input @bind="Party.Address.State" maxlength="50" /></label>
+  <label class="field">Postal code<input @bind="Party.Address.PostalCode" maxlength="30" /></label>
+  <label class="field">Country<input @bind="Party.Address.Country" maxlength="100" /></label>
+  <label class="field">Contact<input @bind="Party.Contact!.Attn" maxlength="200" /></label>
+  <label class="field">Phone<input @bind="Party.Contact!.Phone" maxlength="100" /></label>
+  <label class="field">Email<input @bind="Party.Contact!.Email" maxlength="200" /></label>
+ </div>
+ @if(Match?.Status=="matched"){<p role="status">Matched FreightOps account @Match.Code.</p>}
+ else if(Match is not null && string.IsNullOrWhiteSpace(Party.Code)){<p>Enter or choose the FreightOps account code.</p>}
+</fieldset>
+@code {
+ [Parameter, EditorRequired] public FreightOpsDocumentParty Party {get;set;}=new();
+ [Parameter] public string Label {get;set;}="";
+ [Parameter] public FreightOpsAccountMatch? Match {get;set;}
+ protected override void OnParametersSet(){Party.Address??=new();Party.Contact??=new();}
+ void SelectAccount(ChangeEventArgs e){if(!string.IsNullOrWhiteSpace(e.Value?.ToString()))Party.Code=e.Value!.ToString();}
+}

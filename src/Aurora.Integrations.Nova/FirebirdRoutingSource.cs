@@ -60,6 +60,7 @@ public sealed partial class FirebirdRoutingSource(NpgsqlConnectionFactory factor
         });
         var rows = (await fb.QueryAsync<SourceOrder>(new CommandDefinition($"""
             SELECT CASE WHEN {NativeRoutingSql.Dock()} THEN 1 ELSE 0 END AS ReceivedAtTerminal, {NativeRoutingSql.Status()} AS StatusId,h.PB_ID AS NativeId, h.PBNUM AS Pro, {NativeRoutingSql.Terminal()} AS Terminal, TRIM(s.OPS_ACCTID) AS CustomerCode,
+                TRIM(h.PB_BILL_ID) AS BillToCode, TRIM(s.OPS_DELIVERY_TERMINAL) AS DestinationTerminal,
                 h.PBTPIECE AS Pieces, h.PBTWEIGH AS Weight, h.PB_TTL_CUBE AS Cube,
                 h.PBBOL AS Reference, s.OPS_STOP_ID AS StopId, TRIM(s.OPS_TYPE) AS StopKind, s.OPS_NAME AS Customer,
                 s.OPS_ADDR1 AS Address, s.OPS_CITY AS City, s.OPS_STATE AS State, s.OPS_ZIP AS PostalCode,
@@ -70,14 +71,13 @@ public sealed partial class FirebirdRoutingSource(NpgsqlConnectionFactory factor
             ORDER BY h.PB_ID,s.OPS_STOP_NUMBER
             """, new { readyStatuses, pickupStatuses }, read, cancellationToken: ct))).ToArray();
         var terminals = await ReadTerminals(ct);
+        foreach(var row in rows)row.PlanningState=PlanningState(row);
+        var lanes = (await fb.QueryAsync<NovaTerminalLane>(new CommandDefinition("SELECT TRIM(TS_ORIGLOC) AS Origin, TRIM(TS_DESTLOC) AS Destination, TRIM(TS_VIA1) AS Via1, TRIM(TS_VIA2) AS Via2 FROM TERMINALSERVICE",transaction:read,cancellationToken:ct))).ToArray();
         await read.RollbackAsync(ct);
         var warnings = new List<string>();
         var duplicateIds = rows.GroupBy(r => r.NativeId).Where(g => g.Count() != 1).Select(g => g.Key).ToHashSet();
         if (duplicateIds.Count > 0) warnings.Add($"{duplicateIds.Count} orders have multiple eligible stops and need review before routing.");
         rows = rows.Where(r => !duplicateIds.Contains(r.NativeId)).ToArray();
-        var unlocated=rows.Where(r=>!HasCoordinates(r.Latitude,r.Longitude)).ToArray();
-        if(unlocated.Length>0)warnings.Add($"{unlocated.Length} orders need verified stop coordinates before planning. Open the affected orders to correct their addresses or map locations.");
-        rows=rows.Where(r=>HasCoordinates(r.Latitude,r.Longitude)).ToArray();
         var policies=await CustomerPolicies(pg,tx,ct);
         foreach(var row in rows)row.Policy=policies.GetValueOrDefault(row.CustomerCode??"");
         // A per-order receiving override describes the completed leg, not a new B-to-B trip.
@@ -90,8 +90,32 @@ public sealed partial class FirebirdRoutingSource(NpgsqlConnectionFactory factor
                         WHERE d.tenant_id=@TenantId AND ds.request#>>'{reporting,firebirdSource}'=@SourceKey
                         AND @orderKey=ANY(d.order_ids) AND d.finished_session IS NULL AND d.cancelled_at IS NULL)
                 """,new{tenant.TenantId,Options.SourceKey,id=received.NativeId,terminal=Text(received.Terminal),orderKey=received.Id},tx,cancellationToken:ct));
+        var overrides = (await pg.QueryAsync<OrderRoutingRow>(new CommandDefinition("SELECT order_id AS OrderId,receiving_terminal AS ReceivingTerminal,revision FROM aurora_order_routing WHERE tenant_id=@TenantId AND source_key=@SourceKey",new{tenant.TenantId,Options.SourceKey},tx,cancellationToken:ct))).ToDictionary(r=>r.OrderId);
+        var routed = new List<SourceOrder>();
+        foreach(var row in rows)
+        {
+            try
+            {
+                if(row.StopKind=="D")
+                {
+                    row.ReceivingTerminal = overrides.GetValueOrDefault(row.NativeId)?.ReceivingTerminal
+                        ?? NovaTerminalLeg.Next(row.Terminal,row.DestinationTerminal,lanes);
+                    if(row.ReceivingTerminal is {} receiving)
+                    {
+                        var target=terminals.SingleOrDefault(t=>t.Code.Equals(receiving,StringComparison.OrdinalIgnoreCase))
+                            ?? throw new FormatException($"Receiving terminal {receiving} is not available.");
+                        // The linehaul stop is the terminal; consignee geocoding is needed only for final delivery.
+                        row.Latitude=target.Latitude;row.Longitude=target.Longitude;
+                    }
+                }
+                if(!HasCoordinates(row.Latitude,row.Longitude))throw new FormatException("Set valid coordinates for the delivery stop or receiving terminal before planning.");
+                routed.Add(row);
+            }
+            catch(FormatException ex){warnings.Add($"Order {row.Pro}: {ex.Message}");}
+        }
+        rows=routed.ToArray();
         await AccumulateConsolidation(pg,tx,rows,warnings,ct);
-        var consolidationOrders=rows.Where(r=>r.StopKind=="D"&&r.Policy?.Consolidation==true).Select(r=>r.NativeId).ToArray();
+        var consolidationOrders=rows.Where(r=>r.StopKind=="D"&&r.ReceivingTerminal is null&&r.Policy?.Consolidation==true).Select(r=>r.NativeId).ToArray();
         rows=rows.Where(r=>!consolidationOrders.Contains(r.NativeId)).ToArray();
         var valid = new List<SourceOrder>();
         foreach (var group in rows.GroupBy(r => Text(r.Terminal)))
@@ -130,7 +154,7 @@ public sealed partial class FirebirdRoutingSource(NpgsqlConnectionFactory factor
                 var order = new TmsOrder
                 {
                     SourceId = source, Id = row.Id, TerminalId = node.Id, TerminalCode = node.Code,
-                    UseConsigneeAddress = true, WorkType = row.StopKind=="P"?"Pickup":"Delivery", NativeOrderId=row.NativeId,
+                    UseConsigneeAddress = true, ReceivingTerminal=row.ReceivingTerminal, WorkType = row.StopKind=="P"?"Pickup":"Delivery", NativeOrderId=row.NativeId,
                     Customer = Text(row.Customer), Address = Text(row.Address), City = Text(row.City), State = Text(row.State), PostalCode = Text(row.PostalCode),
                     Reference = Text(row.Reference), Pieces = row.Pieces ?? 0, Weight = row.Weight ?? 0, Cube = row.Cube ?? 0,
                     ScheduledAt = row.AppointmentFrom is { } start ? LocalTime(start) : LocalTime(DateTime.Today)
@@ -176,6 +200,7 @@ public sealed partial class FirebirdRoutingSource(NpgsqlConnectionFactory factor
                 ["blockBegin"] = LocalTime(start).ToString("O"), ["blockEnd"] = LocalTime(row.AppointmentTo ?? start).ToString("O"), ["confirmed"] = true
             };
             report["customerCode"]=row.CustomerCode;
+            report["nativePlanningState"]=row.PlanningState;
             report["volumeEstimated"]=row.Cube is not >0 && row.PlanningCube is >0;
             report["volumeMissing"]=row.PlanningCube is not >0;
             report["planningCubes"]=row.PlanningCube;
@@ -199,6 +224,10 @@ public sealed partial class FirebirdRoutingSource(NpgsqlConnectionFactory factor
         public int ReceivedAtTerminal {get;set;}
         public long? StatusId {get;set;}
         public string? CustomerCode {get;set;}
+        public string? BillToCode {get;set;}
+        public string? DestinationTerminal {get;set;}
+        public string? ReceivingTerminal {get;set;}
+        public string? PlanningState {get;set;}
         public CustomerPlanning? Policy {get;set;}
         public decimal? PlanningCube => Policy?.PlanningCubes(Cube,Pieces) ?? (Cube is >0 ? Cube:null);
         public long NativeId { get; set; }

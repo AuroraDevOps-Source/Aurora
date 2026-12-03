@@ -12,6 +12,7 @@ public interface IPlanningDataSource
     Task Lock(NpgsqlConnection db, NpgsqlTransaction tx, CancellationToken ct);
     Task<TerminalDto[]> ReadTerminals(CancellationToken ct);
     Task<EquipmentCatalogDto> ReadFleet(CancellationToken ct);
+    Task<EquipmentCatalogDto> ReadPlanningFleet(CancellationToken ct) => ReadFleet(ct);
     Task ResolveNodeForPlanning(TerminalDto node, CancellationToken ct);
     Task<string> ResolveOrdersForPlanning(string json, CancellationToken ct);
     Task RejectConsolidationOrders(string json, CancellationToken ct);

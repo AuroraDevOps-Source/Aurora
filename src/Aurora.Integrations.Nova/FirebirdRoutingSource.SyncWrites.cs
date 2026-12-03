@@ -91,6 +91,9 @@ public sealed partial class FirebirdRoutingSource
                 """,new{id,origin=manifest.Details.OriginTerminal,destination=manifest.Details.DestinationTerminal,day=manifest.ManifestDate.ToDateTime(TimeOnly.MinValue),reference=$"aurora-sync:{change.Id:N}",notes=manifest.Details.Notes,truckId,driverId},tx,cancellationToken:ct));
         var storedNotes=await db.QuerySingleOrDefaultAsync<string>(new CommandDefinition("SELECT PB_NOTES FROM OPS_HEADER WHERE PB_ID=@id",new{id},tx,cancellationToken:ct));
         var notes=ManifestNotes.Write(storedNotes,manifest.Details.Notes);
+        if(external is null)notes=ManifestNotes.WithEquipment(notes,manifest.Details.RequiredEquipmentType);
+        else if(!JsonNode.DeepEquals(JsonSerializer.SerializeToNode(ManifestNotes.EquipmentRequirement(storedNotes)),JsonSerializer.SerializeToNode(manifest.Details.RequiredEquipmentType)))
+            throw new SyncConflictException("The manifest's planned equipment requirement changed. Reconcile or replan before synchronizing it.");
         if(ManifestNotes.OptimizationLocked(storedNotes)!=manifest.Details.OptimizationLocked)notes=ManifestNotes.SetPlanningLock(notes,manifest.Details.OptimizationLocked);
         if(manifest.Details.ReturnDate is {} until && ManifestNotes.TripUntil(storedNotes)!=until)notes=ManifestNotes.WithTripUntil(notes,until);
         var current=external is null?null:await DispatchDocument(db,tx,id,true,ct);

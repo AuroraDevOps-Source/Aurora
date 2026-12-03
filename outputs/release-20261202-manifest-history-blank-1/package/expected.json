@@ -1,0 +1,9 @@
+{
+  "api/Aurora.Api.dll": "14b4652999ea41c426932267c93bff35529a409fa814fcacaf0ae55516ac9c82",
+  "api/Aurora.Contracts.dll": "46adadc7c5a1c7daecd6b6c062b0fe78ab67620efbc0095898493dcaf4eda072",
+  "api/Aurora.Infrastructure.dll": "c6c8c1fe2f5b437691904cecbfac13704543bbbbb8f3015ecaaabdd9644fa2ac",
+  "api/Aurora.Integrations.FreightOps.dll": "d679ff925f3a18bf660f687f8080cb2453e39e946b2fe72501e4abdd92d95030",
+  "api/Aurora.Integrations.Nova.dll": "8ca41601597f1015e31422e20ad8c1c64f4565f00f37049c50d04b07cc39d430",
+  "api/Aurora.Modules.Routing.dll": "c6568c65fd4088406b2331fc7adcd32c810df044cd29356f79c8d59afed79d77",
+  "api/Aurora.Modules.Sync.dll": "b7f5d267dd269c6a644d561a5ab5b719fb2a774af7e855d151ed43650d7b46d8"
+}

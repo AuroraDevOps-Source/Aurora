@@ -24,21 +24,31 @@ public sealed partial class FirebirdRoutingSource
     public async Task<EquipmentCatalogDto> ReadFleet(CancellationToken ct)
     {
         await using var db=await Open(ct);
+        return await ReadFleet(db,null,ct);
+    }
+    public async Task<EquipmentCatalogDto> ReadPlanningFleet(CancellationToken ct) =>
+        new([],[]) { PlanningTypes=(await ReadEquipmentTypes(ct)).Select(TypeFleetPlanning.FromTemplate).ToArray() };
+    private async Task<EquipmentCatalogDto> ReadFleet(FbConnection db,FbTransaction? tx,CancellationToken ct)
+    {
         var rows=await db.QueryAsync<NovaFleetRow>(new CommandDefinition("""
             SELECT h.EH_ID AS NativeId, TRIM(h.EH_UNIT_ID) AS Unit, TRIM(h.EH_DOMICILE) AS Terminal,
                 TRIM(t.CTT_CODE) AS Kind, TRIM(t.CTT_DESC) AS Description,
                 h.EH_MAX_WEIGHT AS Weight, h.EH_MAX_CUBE AS Cubes,
+                h.EH_INT_LENGTH AS InteriorLength,h.EH_INT_WIDTH AS InteriorWidth,h.EH_INT_HEIGHT AS InteriorHeight,
+                h.EH_LENGTH AS ExteriorLength,h.EH_WIDTH AS ExteriorWidth,h.EH_HEIGHT AS ExteriorHeight,
                 h.EH_TOT_FIXED_COST_HR AS PerHour, h.EH_TOT_VAR_COST_MI AS PerMile,
                 TRIM(h.EH_STD_START_TM) AS StartTime, TRIM(h.EH_STD_END_TM) AS EndTime
             FROM EQUIP_HEADER h JOIN CT_TYPE t ON t.CTT_ID=h.EH_UNIT_TYPE
             WHERE h.EH_DELETE_DATE IS NULL AND t.CTT_CODE<>'DRV' ORDER BY h.EH_UNIT_ID
-            """,cancellationToken:ct));
+            """,transaction:tx,cancellationToken:ct));
         var catalog=MapFleet(rows,LocalTime(DateTime.Today).ToString("zzz"));
         await ApplyEquipmentProfiles(catalog,ct);
         return catalog;
     }
     public sealed class NovaFleetRow
     {
+        public double? InteriorLength {get;set;} public double? InteriorWidth {get;set;} public double? InteriorHeight {get;set;}
+        public double? ExteriorLength {get;set;} public double? ExteriorWidth {get;set;} public double? ExteriorHeight {get;set;}
         public long NativeId {get;set;}
         public string Unit {get;set;}="";
         public string Terminal {get;set;}="";
@@ -58,7 +68,7 @@ public sealed partial class FirebirdRoutingSource
         {
             var code=$"NOVA-{r.NativeId}";
             // Capacity belongs to the individual Nova unit, not the equipment-type dictionary.
-            types.Add(new(){Code=code,Description=r.Description,Weight=r.Weight,Cubes=r.Cubes,PerHour=r.PerHour,PerKilometer=r.PerMile / 1.609344,PowerOnly=r.Description.Contains("tractor",StringComparison.OrdinalIgnoreCase)});
+            types.Add(new(){Code=code,Description=r.Description,Weight=r.Weight,Cubes=r.Cubes,PerHour=r.PerHour,PerKilometer=r.PerMile / 1.609344,PowerOnly=r.Description.Contains("tractor",StringComparison.OrdinalIgnoreCase),InteriorLength=r.InteriorLength,InteriorWidth=r.InteriorWidth,InteriorHeight=r.InteriorHeight,ExteriorLength=r.ExteriorLength,ExteriorWidth=r.ExteriorWidth,ExteriorHeight=r.ExteriorHeight});
             string Clock(string? v,string fallback)=>TimeOnly.TryParseExact(v,"HHmm",CultureInfo.InvariantCulture,DateTimeStyles.None,out var t)?t.ToString("HH:mm"):fallback;
             units.Add(new(){Id=r.Unit,TypeCode=code,Terminal=r.Terminal??"",Available=true,
                 UseForRouting=!string.IsNullOrWhiteSpace(r.Terminal) && r.Weight>0 && r.Cubes>0 && r.PerHour>=0 && r.PerMile>=0,

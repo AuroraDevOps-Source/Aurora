@@ -1,0 +1,48 @@
+import fs from 'node:fs/promises';
+import {SpreadsheetFile,FileBlob} from '@oai/artifact-tool';
+const root='D:/Development/Aurora/outputs/01a20db5-3393-7241-83de-58a20575702e/';
+const desktop='C:/Users/Bryan/Desktop/LykesTest-Geocoding-Comparison.xlsx';
+const data=JSON.parse((await fs.readFile(root+'ptv-retest-results.json','utf8')).replace(/^\uFEFF/,''));
+if(data.results.length!==336||data.results.some(r=>r.http_status!==200))throw Error('Incomplete API results');
+const by=new Map(data.results.map(r=>[r.sample_id+':'+r.variant,r]));
+const wb=await SpreadsheetFile.importXlsx(await FileBlob.load(desktop));
+console.log((await wb.inspect({kind:'sheet',include:'id,name'})).ndjson);
+const original=JSON.stringify(wb.worksheets.getItem('Address comparison').getRange('A1:I113').values);
+const s=wb.worksheets.add('PTV retest');s.showGridLines=false;
+const top=r=>r?.response?.locations?.[0];
+const pack=r=>{const p=top(r);return p?[`${p.formattedAddress}\nLat: ${p.referencePosition.latitude.toFixed(6)}  Lon: ${p.referencePosition.longitude.toFixed(6)}`,p.quality.totalScore,p.locationType]:['No match','No match','NO_MATCH'];};
+const rows=data.inputs.map(r=>[r.sample_id,r.query,...pack(by.get(r.sample_id+':raw')),...pack(by.get(r.sample_id+':cleaned')),...pack(by.get(r.sample_id+':structured')),null,r.cleaned_query,JSON.stringify(r.structured_fields),r.cleaning_notes,top(r)?.quality?.totalScore??'No match',top(r)?.locationType??'NO_MATCH']);
+s.getRange('A16:Q16').values=[['Sample ID','Original Address','Raw text: address + coordinates','Raw score','Raw location type','Cleaned text: address + coordinates','Cleaned score','Cleaned location type','Structured: address + coordinates','Structured score','Structured location type','Score change: structured minus raw','Cleaned text input','Structured fields sent','Cleaning notes','Previous PTV score','Previous location type']];
+s.getRange('A17:Q128').values=rows;
+s.getRange('L17').formulas=[['=IF(AND(ISNUMBER(D17),ISNUMBER(J17)),J17-D17,"n.a.")']];s.getRange('L17:L128').fillDown();
+s.tables.add('A16:Q128',true,'PtvRetest');
+s.getRange('A1:Q128').format={font:{name:'Arial',size:11,color:'#243348'},verticalAlignment:'center'};
+s.getRange('A2').values=[['PTV input-format comparison']];s.getRange('A2').format.font={name:'Arial',size:16,bold:true};
+s.getRange('A4:D4').values=[['Metric (112 addresses)','Raw text, rerun','Cleaned text','Structured fields']];
+s.getRange('A5:A12').values=[['Average score of returned matches'],['House-level matches scoring 90+'],['All house-level matches'],['Exact address'],['Interpolated address'],['Street / postal / locality only'],['No match'],['API errors']];
+for(const [out,score,type] of [['B','D','E'],['C','G','H'],['D','J','K']]){
+ const sc=`${score}17:${score}128`,ty=`${type}17:${type}128`;
+ s.getRange(`${out}5:${out}12`).formulas=[['=AVERAGE('+sc+')'],[`=COUNTIFS(${ty},"EXACT_ADDRESS",${sc},">=90")+COUNTIFS(${ty},"INTERPOLATED_ADDRESS",${sc},">=90")`],[`=COUNTIFS(${ty},"EXACT_ADDRESS")+COUNTIFS(${ty},"INTERPOLATED_ADDRESS")`],[`=COUNTIFS(${ty},"EXACT_ADDRESS")`],[`=COUNTIFS(${ty},"INTERPOLATED_ADDRESS")`],[`=112-${out}7-${out}11`],[`=COUNTIFS(${ty},"NO_MATCH")`],['=0']];
+}
+s.getRange('B5:D5').setNumberFormat('0.0');
+s.getRange('A14:Q14').merge();s.getRange('A14').values=[['Same 112 inputs; first candidate per request. Removed ancillary text, retained original ZIP/state/country, did not invent missing cities. Higher scores are not proof of correct delivery locations. PO boxes remain review cases.']];s.getRange('A14:Q14').format.rowHeight=30;
+s.getRange('A15:Q15').merge();s.getRange('A15').values=[['PTV Developer API /geocoding/v1/locations/by-text and /by-address, 2026-11-24. This follows Julien’s method, not an exact replication of his batch API/cleaning. Other engines were not rerun. Average excludes no-match rows.']];s.getRange('A15:Q15').format.rowHeight=30;
+for(const range of ['A4:D4','A16:Q16'])s.getRange(range).format={fill:'#233B59',font:{name:'Arial',size:11,color:'#FFFFFF',bold:true},wrapText:true,rowHeight:44,horizontalAlignment:'center'};
+s.getRange('A17:Q128').format.wrapText=true;s.getRange('A17:Q128').format.rowHeight=85;
+for(const c of ['B','C','F','I','M'])s.getRange(`${c}1:${c}128`).format.columnWidth=48;
+for(const c of ['D','G','J','L','P'])s.getRange(`${c}1:${c}128`).format.columnWidth=22;
+for(const c of ['E','H','K','Q'])s.getRange(`${c}1:${c}128`).format.columnWidth=27;
+s.getRange('A1:A128').format.columnWidth=43;s.getRange('N1:O128').format.columnWidth=65;
+s.getRange('L17:L128').setNumberFormat('+0;-0;0');
+s.getRange('L17:L128').conditionalFormats.add('cellIs',{operator:'greaterThan',formula:0,format:{fill:'#DFF0E3'}});
+s.getRange('L17:L128').conditionalFormats.add('cellIs',{operator:'lessThan',formula:0,format:{fill:'#FBD9D9'}});
+s.freezePanes.freezeRows(16);s.freezePanes.freezeColumns(2);
+wb.recalculate();
+if(original!==JSON.stringify(wb.worksheets.getItem('Address comparison').getRange('A1:I113').values))throw Error('Original sheet changed');
+console.log((await wb.inspect({kind:'region',sheetId:s.name,range:'A4:D12',maxChars:4000,tableMaxRows:10,tableMaxCols:4})).ndjson);
+console.log((await wb.inspect({kind:'match',searchTerm:'#REF!|#DIV/0!|#VALUE!|#NAME\\?|#NUM!',options:{useRegex:true,maxResults:10}})).ndjson);
+for(const [name,range] of [['retest-summary','A2:D12'],['retest-detail','B117:L120']]){const img=await wb.render({sheetName:s.name,range,scale:1,format:'png'});await fs.writeFile(root+name+'.png',new Uint8Array(await img.arrayBuffer()));}
+await (await SpreadsheetFile.exportXlsx(wb)).save(root+'LykesTest-Geocoding-Comparison-Retest.xlsx');
+await fs.copyFile(desktop,root+'LykesTest-Geocoding-Comparison-before-retest.xlsx');
+await fs.copyFile(root+'LykesTest-Geocoding-Comparison-Retest.xlsx',desktop);
+console.log('Saved updated Desktop workbook. Original comparison preserved.');

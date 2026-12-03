@@ -1,0 +1,11 @@
+sha256:94ebd62e2eeb740d9ef3116c73585d9f757d8249d888b69084465c5cdd26ea50
+sha256:1cddfbd8567fa7c2792cb6b7966d9505a53b7505d3c06c39aaf7294b7ba6428d
+DEPLOYED 20261202-covan-data-entry-1; Data Entry API/client hashes and readiness passed; user roles and product assignments unchanged. Backup: /opt/aurora-auth/backups/20261202-covan-data-entry-1
+ Container aurora-auth-api Recreate 
+ Container aurora-auth-web Recreate 
+ Container aurora-auth-web Recreated 
+ Container aurora-auth-api Recreated 
+ Container aurora-auth-web Starting 
+ Container aurora-auth-api Starting 
+ Container aurora-auth-web Started 
+ Container aurora-auth-api Started 

@@ -163,7 +163,6 @@ public sealed class OrderWorkspace(NpgsqlConnectionFactory factory, ITenantConte
         var receiving=input.ToTerminalId is {} toId ? nodes.SingleOrDefault(n=>n.Id==toId) ?? throw new FormatException("The receiving terminal is no longer saved.") : null;
         await firebird.ResolveNodeForPlanning(active, ct);
         if (receiving is not null) await firebird.ResolveNodeForPlanning(receiving, ct);
-        await firebird.RejectConsolidationOrders(selectedJson.ToJsonString(),ct);
         var planningDate=input.ShipDate??firebird.PlanningToday;
         var replan=await firebird.IncludeOpenManifests(selectedJson.ToJsonString(),active,receiving,planningDate,ct);
         selectedJson=RoutingInput.Parse(replan.Request);
@@ -177,6 +176,7 @@ public sealed class OrderWorkspace(NpgsqlConnectionFactory factory, ITenantConte
             if(reserved>0)throw new FormatException("An open manifest for this trip is already in another plan. Finish or cancel that plan first.");
         }
         if(receiving is not null)selectedJson=RoutingInput.Parse(LineHaulPlanning.Prepare(selectedJson.ToJsonString(),active,receiving));
+        await firebird.RejectConsolidationOrders(selectedJson.ToJsonString(),ct);
         if (RoutingInput.Text(selectedJson["reporting"]?["firebirdSource"]) is not null)
             selectedJson = RoutingInput.Parse(await firebird.ResolveOrdersForPlanning(selectedJson.ToJsonString(), ct));
         var orders = await new TmsStore(factory, tenant).OrdersById(input.SourceId, input.OrderIds, ct);
@@ -188,7 +188,7 @@ public sealed class OrderWorkspace(NpgsqlConnectionFactory factory, ITenantConte
         foreach (var destination in destinations.Values.DistinctBy(n => n.Id)) await firebird.ResolveNodeForPlanning(destination, ct);
         selectedJson = RoutingInput.Parse(PlanningBatches.ApplyDestinations(selectedJson.ToJsonString(), destinations));
         selectedJson = RoutingInput.Parse(firebird.PrepareDraft(selectedJson.ToJsonString(), active));
-        var fleet = await (firebird ?? throw new FormatException("Configure a Nova connection first.")).ReadFleet(ct);
+        var fleet = await (firebird ?? throw new FormatException("Configure a Nova connection first.")).ReadPlanningFleet(ct);
         var selected = FleetPlanning.Build(selectedJson.ToJsonString(), fleet);
         selected=LineHaulPlanning.SetFleetDestination(selected);
         selected = PlannerEdits.FleetDay(selected, planningDate, input.DepartAt ?? "06:00", input.ReturnBy ?? "18:00",input.ReturnDate);
@@ -229,7 +229,8 @@ public sealed class OrderWorkspace(NpgsqlConnectionFactory factory, ITenantConte
             source.ValidateSource(draft.RequestJson);
             var terminal=RoutingInput.Text(RoutingInput.Parse(draft.RequestJson)["reporting"]?["terminal"]) ?? "";
             // Do not display the retired demo fleet when reopening a pre-migration draft.
-            var rebuilt=FleetPlanning.ApplySavedFleet(draft.RequestJson,await source.ReadFleet(ct),terminal);
+            var catalog=TypeFleetPlanning.Enabled(RoutingInput.Parse(draft.RequestJson))?await source.ReadPlanningFleet(ct):await source.ReadFleet(ct);
+            var rebuilt=FleetPlanning.ApplySavedFleet(draft.RequestJson,catalog,terminal);
             draft=draft with {RequestJson=OptimizationLabor.Apply(rebuilt,await DriverCostPerHour(ct))};
         }
         return draft;
@@ -251,10 +252,13 @@ public sealed class OrderWorkspace(NpgsqlConnectionFactory factory, ITenantConte
         request=ManifestReplanning.Protect(draft.RequestJson,request);
         await firebird!.RejectConsolidationOrders(draft.RequestJson,ct);
         var root=RoutingInput.Parse(request);var saved=RoutingInput.Parse(draft.RequestJson);
+        root["reporting"]!["fleetMode"]=saved["reporting"]?["fleetMode"]?.DeepClone();
+        root["reporting"]!["planningTypes"]=saved["reporting"]?["planningTypes"]?.DeepClone();
         root["reporting"]!["tripRestRules"]=saved["reporting"]?["tripRestRules"]?.DeepClone();
 
         OptimizationLabor.ClearDriverAssignments(root);
-        var rebuilt=MultiDayPlanning.ApplyRest(PlannerEdits.FitTrafficMode(FleetPlanning.ApplySavedFleet(root.ToJsonString(),await firebird!.ReadFleet(ct),terminal)));
+        var catalog=TypeFleetPlanning.Enabled(root)?await firebird!.ReadPlanningFleet(ct):await firebird!.ReadFleet(ct);
+        var rebuilt=MultiDayPlanning.ApplyRest(PlannerEdits.FitTrafficMode(FleetPlanning.ApplySavedFleet(root.ToJsonString(),catalog,terminal)));
         return OptimizationLabor.Apply(rebuilt,await DriverCostPerHour(ct));
     }
     public async Task<IReadOnlyList<SavedManifestDto>> Manifests(CancellationToken ct)
@@ -345,6 +349,11 @@ public sealed class OrderWorkspace(NpgsqlConnectionFactory factory, ITenantConte
             exportRoot["reporting"]!["driverCostBasis"]=accepted["reporting"]?["driverCostBasis"]?.DeepClone();
             exportRoot["reporting"]!["driverCostPerHour"]=accepted["reporting"]?["driverCostPerHour"]?.DeepClone();
             if(firebird is ILocalPlanningDataSource)exportRoot["vehicles"]=accepted["vehicles"]?.DeepClone();
+            if(TypeFleetPlanning.Enabled(exportRoot))
+            {
+                exportRoot["vehicles"]=accepted["vehicles"]?.DeepClone();
+                exportRoot["reporting"]!["vehicles"]=accepted["reporting"]?["vehicles"]?.DeepClone();
+            }
             exportRequest=exportRoot.ToJsonString();
         }
         Dictionary<string,long>? external = null;
@@ -375,13 +384,15 @@ public sealed class OrderWorkspace(NpgsqlConnectionFactory factory, ITenantConte
             var nativeNumber=external?[route.Vehicle].ToString(System.Globalization.CultureInfo.InvariantCulture);
             var existingId=nativeNumber is null?null:await db.QuerySingleOrDefaultAsync<Guid?>(new CommandDefinition("SELECT id FROM aurora_manifest WHERE tenant_id=@TenantId AND number=@nativeNumber FOR UPDATE",new{tenant.TenantId,nativeNumber},tx,cancellationToken:ct));
             var id=existingId??Guid.NewGuid(); var data=JsonSerializer.Serialize(route);
+            var requiredType=TypeFleetPlanning.Requirement(RoutingInput.Parse(exportRequest),route.Vehicle);
+            var vehicle=requiredType is null?route.Vehicle:"";
             if(existingId is null)
-                await db.ExecuteAsync(new CommandDefinition("INSERT INTO aurora_manifest(tenant_id,id,draft_id,vehicle,data) VALUES (@TenantId,@id,@draftId,@Vehicle,CAST(@data AS jsonb))",new{tenant.TenantId,id,draftId,route.Vehicle,data},tx,cancellationToken:ct));
+                await db.ExecuteAsync(new CommandDefinition("INSERT INTO aurora_manifest(tenant_id,id,draft_id,vehicle,data) VALUES (@TenantId,@id,@draftId,@Vehicle,CAST(@data AS jsonb))",new{tenant.TenantId,id,draftId,vehicle,data},tx,cancellationToken:ct));
             else
-                await db.ExecuteAsync(new CommandDefinition("UPDATE aurora_manifest SET draft_id=@draftId,vehicle=@Vehicle,data=CAST(@data AS jsonb),deleted_at=NULL,revision=revision+1 WHERE tenant_id=@TenantId AND id=@id",new{tenant.TenantId,id,draftId,route.Vehicle,data},tx,cancellationToken:ct));
+                await db.ExecuteAsync(new CommandDefinition("UPDATE aurora_manifest SET draft_id=@draftId,vehicle=@Vehicle,data=CAST(@data AS jsonb),deleted_at=NULL,revision=revision+1 WHERE tenant_id=@TenantId AND id=@id",new{tenant.TenantId,id,draftId,vehicle,data},tx,cancellationToken:ct));
             if (external is not null)
                 await db.ExecuteAsync(new CommandDefinition("UPDATE aurora_manifest SET number=@number,details=details || CAST(@details AS jsonb) WHERE tenant_id=@TenantId AND id=@id",
-                    new { tenant.TenantId, id, number=external[route.Vehicle].ToString(System.Globalization.CultureInfo.InvariantCulture), details=JsonSerializer.Serialize(new { OriginTerminal=route.Terminal, DestinationTerminal=transferTo ?? "", Notes=$"Created in Nova as unassigned manifest {external[route.Vehicle]}." }) },tx,cancellationToken:ct));
+                    new { tenant.TenantId, id, number=external[route.Vehicle].ToString(System.Globalization.CultureInfo.InvariantCulture), details=JsonSerializer.Serialize(new { RequiredEquipmentType=requiredType,PlanningRouteId=route.Vehicle,OriginTerminal=route.Terminal, DestinationTerminal=transferTo ?? "", Notes=$"Created in Nova as unassigned manifest {external[route.Vehicle]}." }) },tx,cancellationToken:ct));
             else if (transferTo is not null)
                 await db.ExecuteAsync(new CommandDefinition("UPDATE aurora_manifest SET details=details || CAST(@details AS jsonb) WHERE tenant_id=@TenantId AND id=@id",
                     new { tenant.TenantId, id, details=JsonSerializer.Serialize(new { OriginTerminal=route.Terminal, DestinationTerminal=transferTo }) },tx,cancellationToken:ct));
@@ -404,7 +415,7 @@ public sealed class OrderWorkspace(NpgsqlConnectionFactory factory, ITenantConte
                 var truck=RoutingInput.Items(root["vehicles"]).Single(v=>RoutingInput.Text(v["id"])==route.Vehicle);
                 var starts=RoutingInput.Time(truck["start"]?["earliestStartTime"])!.Value;
                 var ends=RoutingInput.Time(truck["end"]?["latestEndTime"])!.Value;
-                var details=new ManifestDetailsDto{OriginTerminal=route.Terminal,DestinationTerminal=transferTo??"",ManifestDate=DateOnly.FromDateTime(starts.DateTime),ReturnDate=DateOnly.FromDateTime(ends.DateTime)};
+                var details=new ManifestDetailsDto{RequiredEquipmentType=requiredType,PlanningRouteId=route.Vehicle,OriginTerminal=route.Terminal,DestinationTerminal=transferTo??"",ManifestDate=DateOnly.FromDateTime(starts.DateTime),ReturnDate=DateOnly.FromDateTime(ends.DateTime)};
                 await db.ExecuteAsync(new CommandDefinition("UPDATE aurora_manifest SET manifest_date=@date,details=CAST(@details AS jsonb) WHERE tenant_id=@TenantId AND id=@id",new{tenant.TenantId,id,date=starts.Date,details=JsonSerializer.Serialize(details)},tx,cancellationToken:ct));
                 await OperationalOutbox.Manifest(db,tx,tenant.TenantId,id,ct);
             }

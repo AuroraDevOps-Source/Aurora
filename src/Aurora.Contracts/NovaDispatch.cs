@@ -10,6 +10,7 @@ public sealed record NovaDispatchDocument(long ManifestId, string Revision, stri
     bool CanEdit, bool Dispatched, DateTime? DispatchedAt, NovaDispatchOption[] Drivers,
     NovaDispatchOption[] Trucks, string[] Issues)
 {
+    public EquipmentTypeDto? RequiredEquipmentType {get;init;}
     public long? PlannedDriverId {get;init;}
     public ConsolidationProgress? Consolidation {get;init;}
     public string StatusCode { get; init; } = "";

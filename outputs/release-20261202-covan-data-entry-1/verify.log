@@ -1,0 +1,9 @@
+{"member": "MSkinnell", "roles": ["aurora:Admin"], "tabs": ["aurora", "freightops", "hub"], "freightopsUrl": "https://covan.freightopsconnect.com/"}
+{"member": "bbatts", "roles": ["aurora:Admin"], "tabs": ["aurora", "freightops", "hub"], "freightopsUrl": "https://covan.freightopsconnect.com/"}
+api release: PASS
+web release: PASS
+Covan member tab checks, migration and readiness: PASS
+Covan saved FreightOps connection ready; Nova absent: PASS
+[{"occurred_utc":"2026-12-02T17:52:59.623334+00:00","resource":"/api/v1/aurora/firebird/record-options","status_code":400,"detail":"The Firebird routing source is not configured for this company."}, 
+ {"occurred_utc":"2026-12-02T17:47:08.710273+00:00","resource":"/api/v1/aurora/firebird/record-options","status_code":400,"detail":"The Firebird routing source is not configured for this company."}, 
+ {"occurred_utc":"2026-12-02T17:44:57.514254+00:00","resource":"/api/v1/aurora/firebird/record-options","status_code":400,"detail":"The Firebird routing source is not configured for this company."}]

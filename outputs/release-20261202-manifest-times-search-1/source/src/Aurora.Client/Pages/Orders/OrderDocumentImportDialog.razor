@@ -1,0 +1,834 @@
+@inject IHttpClientFactory Clients
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+<DocumentImportInput File="_file" FileVersion="_fileVersion" @bind-Text="_text"
+ Disabled="@(EntryBusy || EntryReview)" Busy="@(EntryBusy && !EntryReview)" CanConvert="CanConvert"
+ Progress="@(FreightOpsWorkspace ? _freightOpsReview?.Progress : _progress)"
+ Error="@(EntryReview ? null : _error ?? _freightOpsReview?.Error)" Message="@_freightOpsReview?.Message"
+ Destination="@(FreightOpsWorkspace ? "FreightOps" : null)"
+ Accept="@(FreightOpsWorkspace ? ".pdf,.docx,.xlsx,.csv,.txt" : ".pdf,.csv,.tsv,.txt,.xlsx,.docx,.tif,.tiff,.jpeg,.jpg,.png,.webp,.gif,.bmp")"
+ Formats="@(FreightOpsWorkspace ? "PDF, Word, Excel, CSV or text" : "PDF, Word, Excel, CSV, text, or images")"
+ OnFileSelected="SelectFile" OnClearFile="ClearFile" OnClearText="ClearText" OnConvert="Convert" />
+<DocumentImportHistory Items="_history" Loading="_historyLoading" Busy="EntryBusy" Error="@_historyError" OnRefresh="LoadHistory" />
+@if(FreightOpsWorkspace){<FreightOpsDocumentReview @ref="_freightOpsReview" OnChanged="FreightOpsChanged" OnCreatedAll="FreightOpsCreated" />}
+@if(_review && _reviewHidden){<button type="button" class="outline-button" @onclick="ShowReview">Resume review (@_totalExtracted)</button>}
+@if(_review && !_reviewHidden){
+<EditPopup Title="@(_editing is null ? $"Review Orders - {_reviewSource}" : "Edit order \u00b7 " + _editPro)" Busy="@(_busy && !_receivingPdf)" OnClose="Close" Class="order-dialog">
+ @if (_editing is null)
+ {
+  <div class="review-tabs" role="tablist" aria-label="Order review" @onkeydown="SwitchReviewTab">
+   <button type="button" id="review-orders-tab" role="tab" aria-controls="review-orders-panel" aria-selected="@(!_documentTab ? "true":"false")" tabindex="@(_documentTab?-1:0)" @ref="_ordersTabButton" @onclick="()=>_documentTab=false">Review Orders</button>
+   <button type="button" id="review-document-tab" role="tab" aria-controls="review-document-panel" aria-selected="@(_documentTab ? "true":"false")" tabindex="@(_documentTab?0:-1)" @ref="_documentTabButton" @onclick="()=>_documentTab=true">Document</button>
+  </div>
+ }
+ <div id="review-orders-panel" role="@(_editing is null ? "tabpanel":null)" aria-labelledby="@(_editing is null ? "review-orders-tab":null)" hidden="@_documentTab">
+ @if(_error is not null){<p class="alert" role="alert">@_error</p>}
+ @if(_saved>0){
+  <div class="import-success" role="status">
+   <strong>@(_saved==1 ? $"Order {_createdPros[0]}" : $"{_saved} orders") created in @(NativeWorkspace?"Nova":"Aurora").</strong>
+   @if(_addressNotes.Count+_warnings.Count>0){
+    <details><summary>Address details (@((_addressNotes.Count+_warnings.Count).ToString("N0")) messages)</summary>
+     @foreach(var group in _warnings.Concat(_addressNotes).GroupBy(n=>n.Text)){
+      <details><summary>@group.Key (@group.Count().ToString("N0"))</summary><p>PROs: @string.Join(", ",group.Select(n=>n.Pro))</p></details>
+     }
+    </details>
+   }
+  </div>
+ }
+ @if(_receivingPdf){<p role="status">@_progress · @_totalExtracted available to review</p>}
+ @if(_checking){<p role="status">Checking Nova addresses and existing PROs... You can review and edit now.</p>}
+ @if(_checkFailed){<button class="outline-button" @onclick="ReviewChecks">Retry address and duplicate checks</button>}
+
+ <fieldset disabled="@(_busy && !_receivingPdf)" class="import-review-fields">
+   @{
+    var flagged = _rows.Where(r => ReviewIssue(r) is not null).ToList();
+    var skipped = _rows.Count(r=>r.Skipped);
+    var included = _rows.Count-skipped;
+    skipped += _duplicateCount;
+    var ready = included-flagged.Count;
+    var paged = _rows.Count > 1;
+    var index = Math.Clamp(_reviewIndex, 0, Math.Max(0, _rows.Count - 1));
+   }
+   <div class="review-toolbar">
+   @if (_editing is null && skipped > 0)
+   {
+    <span role="status">@skipped skipped</span>
+   }
+   @if (paged)
+   {
+    <nav class="review-pager" aria-label="Order navigation">
+     <button class="outline-button" disabled="@(index==0)" @onclick="()=>SelectPage(index-1)">Previous order</button>
+     <label>Order <select value="@index" @onchange="e=>SelectPage(int.Parse(e.Value!.ToString()!))">
+      @for(var i=0;i<_rows.Count;i++){<option value="@i">@(i+1) &middot; @_rows[i].Order.Id &middot; @_rows[i].Order.Customer</option>}
+     </select> of @_rows.Count.ToString("N0")</label>
+     <button class="outline-button" disabled="@(index==_rows.Count-1)" @onclick="()=>SelectPage(index+1)">Next order</button>
+    </nav>
+   }
+   </div>
+   @foreach(var row in (paged?_rows.Skip(index).Take(1):_rows)){
+    @if(row.Draft.ExtractionError is {} extractionError)
+    {
+     <div class="import-order" @key="row" id="@row.SummaryId">
+      <strong>PDF pages @string.Join(", ",row.Draft.SourcePages) · @row.Draft.MappingSender</strong>
+      <p class="alert">@extractionError</p>
+      @if (row.Skipped){<button type="button" class="outline-button" @onclick="()=>Include(row)">Include in review</button>}
+      else {<button type="button" class="outline-button" @onclick="()=>SkipOrder(row)">Skip order</button>}
+     </div>
+     continue;
+    }
+    <section class="import-order" @key="row" aria-labelledby="@row.SummaryId">
+     <h3 id="@row.SummaryId">@if(!string.IsNullOrWhiteSpace(row.Order.Id)){<text>@row.Order.Id · </text>}else if(!NativeWorkspace){<text>Order number required · </text>}@(string.IsNullOrWhiteSpace(row.Order.Customer) ? $"Order {row.Draft.ImportRowNumber}" : row.Order.Customer)
+      @if(row.Skipped){<span> &mdash; Skipped</span>}
+      else if(_editing is null && ReviewIssue(row) is {} issue){<span class="review-issue">@issue</span>}
+     </h3>
+     @if(row.Skipped){<button class="outline-button" @onclick="()=>Include(row)">Include in import</button>}
+     @if(_editing is null && !row.Skipped && row.Draft.MappingQuestions.Length==0 && ReviewIssue(row) is not null)
+     {
+      @if(row.CreateError is not null){<p class="alert">@row.CreateError</p><button class="outline-button" @onclick="()=>row.CreateError=null">Retry after correction</button>}
+      <button class="outline-button" @onclick="()=>SkipOrder(row)">Skip order</button>
+     }
+     @foreach(var question in row.Draft.MappingQuestions.Where(_=>!row.Skipped)){
+      <DocumentMappingReview @key="question" Draft="row.Draft" Question="question" Drafts="IncludedRows.Select(r=>r.Draft).ToList()" MoreExpected="_receivingPdf" OnBatchRule="rule=>_pdfBatchRules.Add(rule)" OnAnswered="()=>AnswerApplied(row)" OnSkipped="()=>SkipOrder(row)" />
+     }
+     @if(!NativeWorkspace && _editing is null && MappedPro(row)==""){<p class="import-source-hint">Enter the order's Tag or PRO to create it.</p>}
+     <section class="import-group"><h3>Order &amp; references</h3><div class="manifest-edit-grid">
+      <label class="field">Tag # / Nova PRO<input @bind="row.Draft.TagNumber" @bind:after="()=>TagChanged(row)" maxlength="200" readonly="@(_editing is not null)" /></label>
+      <label class="field">Terminal<select @bind="row.Order.TerminalId"><option value="">Choose terminal</option>@foreach(var terminal in Terminals){<option value="@terminal.Id">@terminal.Code - @terminal.Name</option>}</select></label>
+      @if(NativeWorkspace){<label class="field">Nova status<InputSelect @bind-Value="row.Draft.NativeStatusId"><option value="">Choose status</option>@if(row.Draft.NativeStatusId is {} existingStatus && !Statuses.Any(s=>s.Id==existingStatus)){<option value="@existingStatus">@existingStatus</option>}@foreach(var status in Statuses){<option value="@status.Id">@status.Name</option>}</InputSelect></label>}
+      <label class="field">BOL #<input @bind="row.Draft.BillOfLading" @bind:after='()=>ResolveQuestion(row,"BOL",row.Draft.BillOfLading)' maxlength="200" required /></label>
+      <label class="field">P.O. #<input @bind="row.Draft.PurchaseOrder" maxlength="80" /></label>
+      <label class="field">Shipment reference<input @bind="row.Draft.ShipmentReference" maxlength="200" /></label>
+      <label class="field">HAWB #<input @bind="row.Draft.HouseAirWaybill" maxlength="200" /></label>
+      <label class="field">MAWB #<input @bind="row.Draft.MasterAirWaybill" maxlength="200" /></label>
+     </div></section>
+     <div class="import-parties">
+     @foreach(var group in AddressGroups){
+      <section class="import-group import-address"><h3>@group.Title</h3><div class="manifest-edit-grid">
+       <label class="field">Account ID<input value="@row.Draft.AccountId(group.Part)" @onchange="e=>EditAccount(row,group.Part,e.Value?.ToString()?.Trim()??string.Empty)" maxlength="80" /></label>
+       @foreach(var field in TextFields.Skip(group.Start).Take(7)){
+        <label class="field">@field.Label<input value="@GetText(row.Order,field.Name)" @onchange="e=>EditAddress(row,group.Part,field.Name,e.Value?.ToString()??string.Empty)" maxlength="200" /></label>
+       }
+       @if(group.Part=="header"){
+        <label class="field">Bill-to contact<input @bind="row.Draft.BillToContact" maxlength="40" /></label>
+        <label class="field">Bill-to phone<input type="tel" @bind="row.Draft.BillToPhone" maxlength="32" /></label>
+        <label class="field">Bill-to email<input @bind="row.Draft.BillToEmail" maxlength="150" /></label>
+       }
+      </div></section>
+     }
+     </div>
+     <section class="import-group"><h3>Shipment details</h3><div class="manifest-edit-grid">
+      <label class="field">Scheduled date/time<input type="datetime-local" @bind="row.Scheduled" /></label>
+      <label class="field">Work type<select @bind="row.Order.WorkType"><option>Delivery</option><option>Pickup</option></select></label>
+      <label class="field">Pieces<InputNumber @bind-Value="row.Order.Pieces" @bind-Value:after="()=>{if (_editing is null && row.Draft.FreightLines is [var line]) line.Pieces=row.Order.Pieces;}" /></label>
+      <label class="field">Total weight (lb)<InputNumber @bind-Value="row.Order.Weight" @bind-Value:after="()=>{if (_editing is null && row.Draft.FreightLines is [var line]) line.WeightLb=row.Order.Weight;}" /></label>
+      <label class="field">Total cube (ft&sup3;)<InputNumber @bind-Value="row.Order.Cube" @bind-Value:after="()=>{if (_editing is null && row.Draft.FreightLines is [var line]) line.CubeFt3=row.Order.Cube;}" /></label>
+      <label class="field import-notes">Notes<textarea @bind="row.Order.Notes" maxlength="4000"></textarea></label>
+     </div></section>
+     <section class="import-group"><h3>Freight line items</h3>
+      @{var lines=row.Draft.FreightLines??[]; var showDimWeight=lines.Any(l=>l.DimWeightLb.HasValue);}
+      @if(lines.Length>0){
+       <div class="import-line-scroll"><table class="import-lines"><thead><tr><th>Qty</th><th>Description</th><th>Weight (lb)</th>@if(showDimWeight){<th>Dim weight (lb)</th>}<th>Cube (ft&sup3;)</th></tr></thead><tbody>
+        @foreach(var line in lines){
+         @if(_editing is null){
+          <tr @key="line">
+           <td><input aria-label="Line quantity" type="number" step="any" min="0" @bind="line.Pieces" @bind:after="()=>SyncLineQuantity(row,line)" /></td>
+           <td><input aria-label="Line description" @bind="line.Description" /></td>
+           <td><input aria-label="Line weight (lb)" type="number" step="any" min="0" @bind="line.WeightLb" @bind:after="()=>SyncLineWeight(row,line)" /></td>
+           @if(showDimWeight){<td><input aria-label="Line dimensional weight (lb)" type="number" step="any" min="0" @bind="line.DimWeightLb" /></td>}
+           <td><input aria-label="Line cube (ft³)" type="number" step="any" min="0" @bind="line.CubeFt3" @bind:after="()=>SyncLineCube(row,line)" /></td>
+          </tr>
+         }else{
+          <tr><td>@Measure(line.Pieces)</td><td>@line.Description</td><td>@Measure(line.WeightLb)</td>@if(showDimWeight){<td>@Measure(line.DimWeightLb)</td>}<td>@Measure(line.Volume)</td></tr>
+         }
+        }
+       </tbody></table></div>
+      }else if(_editing is null){<button type="button" class="text-button" @onclick="()=>InitializeLine(row)">Add freight line</button>}
+      else{<p class="import-source-hint">No freight line items.</p>}
+     </section>
+     @if(_editing is null){<button class="text-button" @onclick="()=>RemoveOrder(row)">Remove from import</button>}
+    </section>
+   }
+   <div class="review-footer">
+   @if(_receivingPdf){<span role="status">Order creation opens when processing and checks finish.</span>}
+   else if(_busy){<div class="review-progress" role="status"><strong>@_progress</strong>@if(_batchTotal>0){<progress aria-label="Order creation progress" value="@_batchPosition" max="@_batchTotal"></progress>}</div>}
+   else if(_editing is not null){<button class="primary-button" disabled="@_busy" @onclick="SaveImportedOrder">Save changes</button>}
+   else if(included>0){<button class="primary-button" disabled="@(_busy || _checking || _pdfFailed || _checkFailed || ready==0)" @onclick="Create">Create @ready.ToString("N0") @(flagged.Count>0?"ready ":"")@(ready==1?"order":"orders")</button>}
+   else if(skipped>0 && _saved==0){<button class="primary-button" @onclick="Close">Finish without creating orders</button>}
+   <button class="outline-button review-close" disabled="@(_busy && !_receivingPdf)" @onclick="Close">@(_receivingPdf?"Hide":"Close")</button>
+   </div>
+ </fieldset>
+ </div>
+ @if (_editing is null)
+ {
+  <div id="review-document-panel" role="tabpanel" aria-labelledby="review-document-tab" hidden="@(!_documentTab)">
+   @if (_sourceError is not null){<p role="alert" class="alert">@_sourceError</p>}
+   <div class="review-source" @ref="_sourceHost"></div>
+   <div class="review-footer"><button type="button" class="outline-button" disabled="@(_busy && !_receivingPdf)" @onclick="Close">@(_receivingPdf?"Hide":"Close")</button></div>
+  </div>
+ }
+</EditPopup>
+}
+@code {
+ List<OrderImportHistory> _history=[];
+ int _batchTotal, _batchPosition;
+ int _reviewIndex;
+ int _totalExtracted;
+ Row? _selectedRow;
+ bool _manuallySelected;
+ string? _scrollTo;
+ void ResetReviewIndex()
+ {
+  _manuallySelected=false;
+  SelectReviewRow();
+ }
+ void SelectPage(int index)
+ {
+  _manuallySelected=true;
+  _reviewIndex=index;
+  _selectedRow=_rows[index];
+ }
+ void SelectReviewRow(Row? answered=null, bool skip=false)
+ {
+  var flagged=_rows.Where(row=>ReviewIssue(row) is not null).ToList();
+  if (answered is null) _selectedRow=flagged.FirstOrDefault();
+  else if (!skip && answered.Draft.MappingQuestions.Length>0) _selectedRow=answered;
+  else
+  {
+   var after=_rows.Skip(_rows.IndexOf(answered)+1);
+   _selectedRow=after.FirstOrDefault(flagged.Contains);
+  }
+  _reviewIndex=_selectedRow is null ? Math.Clamp(_reviewIndex,0,Math.Max(0,_rows.Count-1)) : _rows.IndexOf(_selectedRow);
+ }
+ async Task SkipOrder(Row row)
+ {
+  _manuallySelected=true;
+  row.Skipped=true;
+  SelectReviewRow(row, skip:true);
+  _scrollTo=_selectedRow?.SummaryId;
+  await SaveReviewCounts();
+ }
+ async Task Include(Row row)
+ {
+  row.Skipped=false;
+  _manuallySelected=true;
+  _selectedRow=row;
+  await SaveReviewCounts();
+ }
+ Guid? _reviewBatch;
+ string _reviewSource="";
+ int _removedCount, _duplicateCount;
+ async Task TagChanged(Row row)
+ {
+  row.Order.Id=MappedPro(row);
+  await ReviewChecks();
+ }
+ void SkipDuplicatePros()
+ {
+  var seen=new HashSet<string>(_existing);
+  _duplicateCount+=_rows.RemoveAll(row=>
+  {
+   if(row.Skipped || row.CreationFailed)return false;
+   var pro=MappedPro(row);
+   return pro.Length>0 && !seen.Add(pro);
+  });
+  if(_selectedRow is not null && _rows.Contains(_selectedRow))_reviewIndex=_rows.IndexOf(_selectedRow);
+  else SelectReviewRow();
+ }
+ readonly SemaphoreSlim _countLock=new(1,1);
+ async Task RemoveOrder(Row row)
+ {
+  var index = _rows.IndexOf(row);
+  if (index < 0) return;
+  _rows.RemoveAt(index);
+  _removedCount++;
+  _manuallySelected = true;
+  _reviewIndex = Math.Clamp(index, 0, Math.Max(0, _rows.Count - 1));
+  _selectedRow = _rows.ElementAtOrDefault(_reviewIndex);
+  await SaveReviewCounts();
+ }
+ async Task<bool> SaveReviewCounts()
+ {
+  if (_receivingPdf || _pdfFailed || _reviewBatch is not {} batch) return true;
+  var localFailures=_rows.Where(r=>r.ClientFailure is not null).Select(r=>r.ClientFailure!).ToArray();
+  var counts=new ImportReviewCounts(_removedCount+_duplicateCount+_rows.Count(r=>r.Skipped),
+      IncludedRows.Count(r=>r.CreationFailed),localFailures);
+  await _countLock.WaitAsync();
+  try
+  {
+   using var http=Clients.CreateClient(ApiClients.Authorized);
+   using var response=await http.PutAsJsonAsync($"api/v1/tms/orders/import/history/{batch}/counts",counts);
+   await ApiResponse.Check(response);
+   return true;
+  }
+  catch(Exception)
+  {
+   if (_reviewBatch==batch) _error="Could not save the import summary.";
+   return false;
+  }
+  finally { _countLock.Release(); }
+ }
+ async Task AnswerApplied(Row row)
+ {
+  _manuallySelected=true;
+  SelectReviewRow(row);
+  _scrollTo=_selectedRow?.SummaryId;
+  await ReviewChecks();
+ }
+ protected override async Task OnAfterRenderAsync(bool firstRender)
+ {
+  if (_review && !_reviewHidden && _documentTab && !_sourceRendered)
+  {
+   _sourceRendered=true;
+   try
+   {
+    if (_source is null && _sourceJob is {} job)
+    {
+     using var http=Clients.CreateClient(ApiClients.Authorized);
+     var bytes=await http.GetByteArrayAsync($"{PdfJobsUrl}/{job}/source",_lifetime.Token);
+     var module=await SourceModule();
+     _source=await module.InvokeAsync<IJSObjectReference>("fromPdf",bytes);
+    }
+    if (_source is null)throw new InvalidOperationException();
+    await _source.InvokeVoidAsync("show",_sourceHost,_reviewSource);
+   }
+   catch(Exception) when(!_lifetime.IsCancellationRequested)
+   {
+    _sourceError="The original document could not be displayed.";
+    StateHasChanged();
+   }
+  }
+  if (_documentTab || _scrollTo is not {} id) return;
+  _scrollTo=null;
+  await JS.InvokeVoidAsync("auroraWorkspace.scrollOption",id);
+ }
+ string? ReviewIssue(Row row)
+ {
+  if (row.Skipped) return null;
+  if (row.Draft.ExtractionError is not null) return "Could not extract shipment";
+  if (row.CreateError is not null) return "Could not create order";
+  if (row.Draft.MappingQuestions.Length > 0) return "Unanswered question";
+  if (string.IsNullOrWhiteSpace(row.Draft.BillToAccountId) && row.Draft.AddressLookupMessages.Contains(NovaImportAddress.AmbiguousBillTo))
+      return NovaImportAddress.AmbiguousBillTo;
+  var pro=MappedPro(row);
+  if (pro.Length==0 && (!NativeWorkspace || !string.IsNullOrWhiteSpace(row.Draft.TagNumber))) return "Missing or invalid PRO";
+  if (string.IsNullOrWhiteSpace(row.Draft.BillOfLading)) return "Missing BOL";
+  if (NativeWorkspace && row.Order.TerminalId is null) return "Choose a terminal";
+  if (string.IsNullOrWhiteSpace(row.Order.Shipper) && string.IsNullOrWhiteSpace(row.Draft.ShipperAccountId)) return "Missing shipper";
+  if (string.IsNullOrWhiteSpace(row.Order.Customer) && string.IsNullOrWhiteSpace(row.Draft.ConsigneeAccountId)) return "Missing consignee";
+  return null;
+ }
+ bool _historyLoading;
+ string? _historyError;
+ [Parameter] public Guid? ImportBatch {get;set;}
+ [Parameter] public string? OrderPro {get;set;}
+ string? _openedLink;
+ ImportedOrderEdit? _editing;
+ Guid _editBatch;
+ string? _editPro;
+ protected override async Task OnInitializedAsync()
+ {
+  await LoadHistory();
+  if(!FreightOpsWorkspace && ImportBatch is null)await ResumePdf();
+ }
+ protected override async Task OnParametersSetAsync()
+ {
+  if(FreightOpsWorkspace)return;
+  if(ImportBatch is {} batch && !string.IsNullOrWhiteSpace(OrderPro) && _openedLink!=$"{batch}:{OrderPro}")
+  { _openedLink=$"{batch}:{OrderPro}";await OpenImportedOrder(batch,OrderPro); }
+ }
+ async Task OpenImportedOrder(Guid batch,string pro)
+ {
+  if(_busy || _review)return;
+  _busy=true;_error=null;_createdPros.Clear();_addressNotes.Clear();_existing.Clear();_warnings.Clear();_rows.Clear();_editing=null;
+  try
+  {
+   using var http=Clients.CreateClient(ApiClients.Authorized);
+   using var response=await http.GetAsync($"api/v1/order-imports/{batch}/orders/{Uri.EscapeDataString(pro)}");
+   await ApiResponse.Check(response);
+   _editing=(await response.Content.ReadFromJsonAsync<ImportedOrderEdit>())!;
+   _editBatch=batch;_editPro=pro;
+   var draft=_editing.Draft;
+   if(_editing.NativeWorkspace)draft.Order.TerminalId=Terminals.FirstOrDefault(t=>string.Equals(t.Code,draft.Order.TerminalCode,StringComparison.OrdinalIgnoreCase))?.Id;
+   _rows=[new Row(draft)];
+   if(_editing.NativeWorkspace && draft.Order.AppointmentFrom is null)_rows[0].Scheduled=null;
+   _review=true;
+  }
+  catch(Exception ex){_error=ex.Message;_review=false;}
+  finally{_busy=false;}
+ }
+ async Task SaveImportedOrder()
+ {
+  if(_busy || _editing is null)return;
+  _busy=true;_error=null;_progress="Saving order...";
+  try
+  {
+   var row=_rows.Single();
+   row.Order.TerminalCode=Terminals.FirstOrDefault(t=>t.Id==row.Order.TerminalId)?.Code;
+   if(row.Scheduled is {} scheduled)row.Order.ScheduledAt=DateTimeOffset.Parse(await JS.InvokeAsync<string>("auroraWorkspace.utc",scheduled.ToString("yyyy-MM-ddTHH:mm:ss")));
+   using var http=Clients.CreateClient(ApiClients.Authorized);
+   using var response=await http.PutAsJsonAsync($"api/v1/order-imports/{_editBatch}/orders/{Uri.EscapeDataString(_editPro!)}",_editing with {ClearSchedule=row.Scheduled is null});
+   await ApiResponse.Check(response);
+   _review=false;_editing=null;_rows.Clear();await LoadHistory();await OnCreated.InvokeAsync();
+  }
+  catch(Exception ex){_error=ex.Message;}
+  finally{_busy=false;}
+ }
+ async Task LoadHistory()
+ {
+  _historyLoading=true;_historyError=null;
+  try{using var http=Clients.CreateClient(ApiClients.Authorized);_history=await http.GetFromJsonAsync<List<OrderImportHistory>>("api/v1/tms/orders/import/history")??[];}
+  catch(Exception){_historyError="Recent imports could not be loaded. Select Refresh to retry.";}
+  finally{_historyLoading=false;}
+ }
+ void ClearText(){_text="";_error=null;_freightOpsReview?.ClearNotice();}
+ [Parameter] public bool FreightOpsWorkspace {get;set;}
+ FreightOpsDocumentReview? _freightOpsReview;
+ bool EntryBusy=>_busy || _freightOpsReview?.Busy==true;
+ bool EntryReview=>_review || _freightOpsReview?.IsOpen==true;
+ async Task FreightOpsChanged(){if(_freightOpsReview?.Busy!=true)await LoadHistory();}
+ async Task FreightOpsCreated(){_file=null;_fileVersion++;_text="";await OnCreated.InvokeAsync();}
+ [Parameter] public bool NativeWorkspace {get;set;}
+ [Parameter] public NovaManifestStatus[] Statuses {get;set;}=[];
+ [Parameter] public List<TerminalDto> Terminals {get;set;}=[];
+ [Parameter] public EventCallback OnClose {get;set;}
+ [Parameter] public EventCallback OnCreated {get;set;}
+ IBrowserFile? _file;
+ const long MaxImportBytes=10*1024*1024;
+ bool _review;
+ int _fileVersion;
+ bool _pasteText=>_file is null;
+ static readonly (string Title,int Start,string Part)[] AddressGroups=[("Shipper",7,"pickup"),("Consignee",0,"delivery"),("Bill to",14,"header")];
+ string _text="";
+ bool CanConvert=>_pasteText?!string.IsNullOrWhiteSpace(_text):_file is not null;
+ bool _busy;
+ readonly List<string> _createdPros=[];
+ readonly List<(string Pro,string Text)> _addressNotes=[];
+ int _saved => _createdPros.Count;
+ string? _error,_progress;
+ readonly HashSet<string> _existing=[];
+ IEnumerable<Row> IncludedRows => _rows.Where(row=>!row.Skipped);
+ bool _checking,_checkFailed;
+ int _reviewVersion;
+ readonly List<(string Pro,string Text)> _warnings=[];
+ List<Row> _rows=[];
+ sealed class Row(OrderDocumentDraft draft){public ImportFailure? ClientFailure;
+  public void RecordClientFailure(string reason)
+  {
+   CreationFailed=true;
+   CreateError=reason;
+   ClientFailure=new(Draft.ImportRowId,Draft.FailureLabel(),reason.Length>1000 ? reason[..1000] : reason);
+  }
+  public bool CreationFailed=draft.ExtractionError is not null;public string? CreateError;public bool Skipped;public string SummaryId {get;}="review-"+Guid.NewGuid().ToString("N");public OrderDocumentDraft Draft=draft;public TmsOrder Order=>Draft.Order;public DateTime? Scheduled=draft.LocalScheduledAt??draft.Order.ScheduledAt.LocalDateTime;}
+ static void InitializeLine(Row row)
+ {
+  row.Draft.FreightLines=[new(){Pieces=row.Order.Pieces,WeightLb=row.Order.Weight,CubeFt3=row.Order.Cube}];
+ }
+ static void SyncLineQuantity(Row row,DocumentFreightLine line)
+ {
+  if(row.Draft.FreightLines.Length==1)row.Order.Pieces=line.Pieces??0;
+ }
+ static void SyncLineWeight(Row row,DocumentFreightLine line)
+ {
+  if(row.Draft.FreightLines.Length==1)row.Order.Weight=line.WeightLb??0;
+ }
+ static void SyncLineCube(Row row,DocumentFreightLine line)
+ {
+  line.CalculatedCubeFt3=null;
+  if(row.Draft.FreightLines.Length==1)row.Order.Cube=line.CubeFt3??0;
+ }
+ static void ResolveQuestion(Row row,string field,string value)
+ {
+  if(!string.IsNullOrWhiteSpace(value))row.Draft.MappingQuestions=row.Draft.MappingQuestions.Where(q=>q.Field!=field).ToArray();
+ }
+ static void EditAccount(Row row,string part,string value)
+ {
+  row.Draft.SetAccountId(part,value);
+  row.Draft.EditedAddressParts.Add(part);
+  if(part=="header")ResolveQuestion(row,"BillTo",value);
+ }
+ static string Measure(decimal? value)=>value?.ToString("0.####")??"\u2014";
+ static string MappedPro(Row row){try{return OrderDocumentDraft.SplitTag(row.Draft.TagNumber).Pro;}catch(FormatException){return "";}}
+ static readonly (string Name,string Label)[] TextFields=[
+  ("Customer","Consignee"),("Address","Consignee address"),("Address2","Consignee address 2"),("City","Consignee city"),("State","Consignee state"),("PostalCode","Consignee ZIP"),("Country","Consignee country"),
+  ("Shipper","Shipper"),("OriginAddress","Shipper address"),("OriginAddress2","Shipper address 2"),("OriginCity","Shipper city"),("OriginState","Shipper state"),("OriginPostalCode","Shipper ZIP"),("OriginCountry","Shipper country"),
+  ("BillTo","Bill to"),("BillToAddress","Bill-to address"),("BillToAddress2","Bill-to address 2"),("BillToCity","Bill-to city"),("BillToState","Bill-to state"),("BillToPostalCode","Bill-to ZIP"),("BillToCountry","Bill-to country")];
+ static string GetText(TmsOrder o,string name)=>(string?)typeof(TmsOrder).GetProperty(name)!.GetValue(o)??"";
+ static void EditAddress(Row row,string part,string field,string value)
+ {
+  row.Draft.EditedAddressParts.Add(part);
+  SetText(row.Order,field,value);
+  if(field=="BillTo")ResolveQuestion(row,"BillTo",value);
+ }
+ static void SetText(TmsOrder o,string name,string value)=>typeof(TmsOrder).GetProperty(name)!.SetValue(o,value);
+ void ClearFile(){_file=null;_fileVersion++;_error=null;_freightOpsReview?.ClearNotice();}
+ void SelectFile(InputFileChangeEventArgs e){
+  _file=null;_error=null;
+  if(e.FileCount!=1){_error="Choose one document at a time.";_fileVersion++;return;}
+  if(e.File.Size is <=0 or >MaxImportBytes){_error="Choose a nonempty file up to 10 MB.";return;}
+  _file=e.File;
+ }
+ async Task Close()
+ {
+  if (_receivingPdf) { _reviewHidden=true; _sourceRendered=false; return; }
+  if (_busy || !_review) return;
+  var saveCounts=_editing is null ? SaveReviewCounts() : Task.FromResult(true);
+  _reviewBatch=null;
+  var version=++_reviewVersion;
+  _checking=false;
+  _checkFailed=false;
+  _review=false;
+  _editing=null;
+  _rows.Clear();
+  ResetPdfReview();
+  _error=null;
+  await ReleaseSource();
+  await OnClose.InvokeAsync();
+  if (!await saveCounts && version==_reviewVersion && !_busy && !_review)
+   _error="Review closed. The import summary could not be saved.";
+  await LoadHistory();
+ }
+ async Task Convert()
+ {
+  if(EntryBusy || EntryReview || !CanConvert)return;
+  if(FreightOpsWorkspace){_error=null;await _freightOpsReview!.ConvertDocument(_file,_text);return;}
+  if(_pasteText && System.Text.Encoding.UTF8.GetByteCount(_text)>MaxImportBytes){_error="Pasted text must be 10 MB or less. Split the orders into smaller batches.";return;}
+  ResetPdfReview();
+  _busy=true;_editing=null;_error=null;_createdPros.Clear();_addressNotes.Clear();_warnings.Clear();_existing.Clear();_progress="Extracting orders... This may take a few minutes.";
+  try{
+   using var http=Clients.CreateClient(ApiClients.Authorized);http.Timeout=TimeSpan.FromMinutes(6);
+   using var form=new MultipartFormDataContent();
+   if(_pasteText)form.Add(new StringContent(_text,System.Text.Encoding.UTF8,"text/plain"),"file","pasted-orders.txt");
+   else form.Add(new StreamContent(_file!.OpenReadStream(MaxImportBytes)),"file",_file.Name);
+   var source=_file?.Name ?? "Pasted text";
+   await ReleaseSource();
+   var module=await SourceModule();
+   _source=await module.InvokeAsync<IJSObjectReference>("fromUpload","import-source-file",_text);
+   if (string.Equals(Path.GetExtension(source),".pdf",StringComparison.OrdinalIgnoreCase) && _file is not null)
+   {
+    using var accepted=await http.PostAsync(PdfJobsUrl,form,_lifetime.Token);
+    await ApiResponse.Check(accepted);
+    var job=await accepted.Content.ReadFromJsonAsync<PdfConversionStatus>() ?? throw new FormatException("PDF conversion could not start.");
+    var pending=new PendingPdf(job.Id,source);
+    await JS.InvokeVoidAsync("sessionStorage.setItem",PendingPdfKey,System.Text.Json.JsonSerializer.Serialize(pending));
+    await WaitForPdf(http,pending);
+   }
+   else
+   {
+    using var response=await http.PostAsync("api/v1/tms/orders/convert-document?earlyReview=true",form);
+    await ApiResponse.Check(response);
+    OpenReview(await response.Content.ReadFromJsonAsync<List<OrderDocumentDraft>>()??[],source);
+   }
+  }catch(Exception ex){_error=ex.Message;_pdfFailed=_openedEarly;}finally{_busy=false;_receivingPdf=false;_review=_rows.Count>0 || (_openedEarly && _duplicateCount>0);}
+  await FinishReviewChecks();
+  await LoadHistory();
+ }
+ const string PdfJobsUrl="api/v1/tms/orders/convert-document/jobs";
+ const string PendingPdfKey="aurora.pendingPdfReview";
+ sealed record PendingPdf(Guid Id,string Source);
+ readonly CancellationTokenSource _lifetime=new();
+ bool _documentTab,_sourceRendered;
+ Guid? _sourceJob;
+ string? _sourceError;
+ ElementReference _sourceHost,_ordersTabButton,_documentTabButton;
+ IJSObjectReference? _sourceModule,_source;
+ async Task<IJSObjectReference> SourceModule()=>_sourceModule??=await JS.InvokeAsync<IJSObjectReference>("import","./js/review-document.js");
+ async Task SwitchReviewTab(KeyboardEventArgs key)
+ {
+  if(key.Key is not ("ArrowLeft" or "ArrowRight" or "Home" or "End"))return;
+  _documentTab=key.Key switch {"Home"=>false,"End"=>true,_=>!_documentTab};
+  await (_documentTab?_documentTabButton:_ordersTabButton).FocusAsync();
+ }
+ async Task ReleaseSource()
+ {
+  _sourceJob=null;_sourceError=null;_documentTab=false;_sourceRendered=false;
+  var source=_source;
+  _source=null;
+  if(source is null)return;
+  try{await source.InvokeVoidAsync("release");}finally{await source.DisposeAsync();}
+ }
+ public async ValueTask DisposeAsync()
+ {
+  _lifetime.Cancel();
+  await ReleaseSource();
+  if(_sourceModule is not null)await _sourceModule.DisposeAsync();
+ }
+
+ bool _openedEarly,_receivingPdf,_reviewHidden,_pdfFailed;
+ readonly HashSet<Guid> _seenPdfRows=[];
+ readonly List<DocumentMappingRule> _pdfBatchRules=[];
+ void ResetPdfReview()
+ {
+  _openedEarly=_receivingPdf=_reviewHidden=_pdfFailed=false;
+  _duplicateCount=0;
+  _seenPdfRows.Clear();
+  _pdfBatchRules.Clear();
+ }
+ void ShowReview(){ _reviewHidden=false; _sourceRendered=false; }
+
+ async Task FinishReviewChecks()
+ {
+  if(_pdfFailed)return;
+  if(_review)
+  {
+   if(!_openedEarly)ResetReviewIndex();
+   await ReviewChecks();
+  }
+  if(_openedEarly && (_removedCount+_duplicateCount>0 || _rows.Any(r=>r.Skipped)))await SaveReviewCounts();
+ }
+
+ async Task WaitForPdf(HttpClient http, PendingPdf pending)
+ {
+  var ct=_lifetime.Token;
+  var after=0;
+  _sourceJob=pending.Id;
+  while(true)
+  {
+   ct.ThrowIfCancellationRequested();
+   PdfConversionStatus status;
+   try
+   {
+    using var response=await http.GetAsync($"{PdfJobsUrl}/{pending.Id}?after={after}",ct);
+    if(response.StatusCode==System.Net.HttpStatusCode.NotFound)
+      await JS.InvokeVoidAsync("sessionStorage.removeItem",PendingPdfKey);
+    if((int)response.StatusCode>=500)throw new HttpRequestException();
+    await ApiResponse.Check(response);
+    status=await response.Content.ReadFromJsonAsync<PdfConversionStatus>(ct) ?? throw new FormatException("Missing PDF job status.");
+   }
+   catch(HttpRequestException) when(!ct.IsCancellationRequested)
+   {
+    _progress="Reconnecting to PDF conversion...";
+    StateHasChanged();
+    await Task.Delay(3000,ct);
+    continue;
+   }
+   _progress=status.Progress;
+   if(status.Error is not null || status.Orders is not null)
+   {
+    await JS.InvokeVoidAsync("sessionStorage.removeItem",PendingPdfKey);
+    if(status.Error is not null)throw new FormatException(status.Error);
+    if (_openedEarly) AppendPdfRows(status.Orders!);
+    else OpenReview(status.Orders!,pending.Source);
+    return;
+   }
+   if(status.ReadyOrders is {Count:>0} arriving)
+   {
+    after+=arriving.Count;
+    if(!_openedEarly)
+    {
+     _openedEarly=_receivingPdf=_review=true;
+     OpenReview([],pending.Source);
+     _error=null;
+    }
+    var added=AppendPdfRows(arriving);
+    if(added.Count>0 && _selectedRow is null && !_manuallySelected)_selectedRow=added[0];
+    StateHasChanged();
+    if(added.Count>0) await CheckReviewRows(added.ToArray());
+   }
+   StateHasChanged();
+   await Task.Delay(2000,ct);
+  }
+ }
+ async Task ResumePdf()
+ {
+  var json=await JS.InvokeAsync<string?>("sessionStorage.getItem",PendingPdfKey);
+  if(json is null || System.Text.Json.JsonSerializer.Deserialize<PendingPdf>(json) is not {} pending)return;
+  _busy=true;
+  try
+  {
+   using var http=Clients.CreateClient(ApiClients.Authorized);
+   await WaitForPdf(http,pending);
+  }
+  catch(Exception ex){_error=ex.Message;_pdfFailed=_openedEarly;}
+  finally{_busy=false;_receivingPdf=false;_review=_rows.Count>0 || (_openedEarly && _duplicateCount>0);}
+  await FinishReviewChecks();
+  await LoadHistory();
+ }
+ void OpenReview(List<OrderDocumentDraft> drafts,string source)
+ {
+   _reviewIndex=0;_rows=drafts.Select(o=>new Row(o)).ToList();
+   _totalExtracted=_rows.Count;
+   _reviewBatch=_rows.FirstOrDefault()?.Draft.ImportId;
+   _reviewSource=source;
+   _removedCount=_duplicateCount=0;
+   foreach(var row in _rows)InitializeReviewRow(row);
+   if(_rows.Count==0)_error="No orders were found. Check the file or pasted text and try again.";
+ }
+ List<Row> AppendPdfRows(List<OrderDocumentDraft> drafts)
+ {
+   var added=new List<Row>();
+   foreach(var draft in drafts)
+   {
+    if(!_seenPdfRows.Add(draft.ImportRowId))continue;
+    foreach(var rule in _pdfBatchRules)DocumentMappings.ApplyToMatchingOrder(draft,rule);
+    var row=new Row(draft);
+    InitializeReviewRow(row);
+    added.Add(row);
+    _reviewBatch??=draft.ImportId;
+   }
+   _rows.AddRange(added);
+   _totalExtracted+=added.Count;
+   return added;
+ }
+ void InitializeReviewRow(Row row)
+ {
+    var lines=row.Draft.FreightLines??[];
+    foreach(var line in lines)line.CubeFt3??=line.CalculatedCubeFt3;
+    if(lines is [var only]){
+     only.Pieces=row.Order.Pieces;
+     only.WeightLb=row.Order.Weight;
+     only.CubeFt3??=row.Order.Cube;
+    }else if(lines.Length==0 && (row.Order.Pieces!=0 || row.Order.Weight!=0 || row.Order.Cube!=0))InitializeLine(row);
+    row.Draft.NativeStatusId=NativeWorkspace && Statuses.Any(s=>s.Id==NovaDocumentImport.DefaultStatus)?NovaDocumentImport.DefaultStatus:null;
+    if(string.IsNullOrWhiteSpace(row.Draft.TagNumber))row.Draft.TagNumber=row.Order.Id;
+    row.Order.TerminalId=Terminals.FirstOrDefault(t=>string.Equals(t.Code,row.Order.TerminalCode,StringComparison.OrdinalIgnoreCase))?.Id;
+ }
+ Task ReviewChecks()=>CheckReviewRows(null);
+ async Task CheckReviewRows(Row[]? arriving)
+ {
+  var version=++_reviewVersion;
+  _checking=true;_checkFailed=false;_error=null;
+  var rows=(arriving ?? _rows.ToArray()).Where(r=>r.Draft.ExtractionError is null).ToArray();
+  StateHasChanged();
+  try
+  {
+   using var http=Clients.CreateClient(ApiClients.Authorized);
+   http.Timeout=TimeSpan.FromMinutes(5);
+   var existing=await FindExisting(http,rows.Select(MappedPro).Where(id=>id.Length>0).Distinct().ToArray());
+   if(version!=_reviewVersion)return;
+   if(arriving is null)_existing.Clear();
+   _existing.UnionWith(existing);
+   var previousCount=_duplicateCount;
+   SkipDuplicatePros();
+   if(_duplicateCount!=previousCount)await SaveReviewCounts();
+   var remaining=_rows.ToHashSet();
+   await CheckAddresses(http,rows.Where(remaining.Contains).ToArray(),version);
+   if(version==_reviewVersion && !_manuallySelected)SelectReviewRow();
+  }
+  catch(Exception ex){if(version==_reviewVersion){_checkFailed=true;_error=ex.Message;}}
+  finally{if(version==_reviewVersion)_checking=false;}
+ }
+ static string[] PartyValues(OrderDocumentDraft draft,string part,string[] props)=>
+    new[]{draft.AccountId(part)}.Concat(props.Select(p=>GetText(draft.Order,p))).ToArray();
+ async Task CheckAddresses(HttpClient http, Row[] rows,int version)
+ {
+  foreach(var batch in rows.Chunk(100))
+  {
+   if(version!=_reviewVersion)return;
+   var before=batch.Select(r=>NovaImportAddress.Parties.Select(p=>PartyValues(r.Draft,p.Part,p.Properties)).ToArray()).ToArray();
+   using var response=await http.PostAsJsonAsync("api/v1/tms/orders/import/addresses",batch.Select(r=>r.Draft).ToArray());
+   await ApiResponse.Check(response);
+   var found=await response.Content.ReadFromJsonAsync<OrderDocumentDraft[]>();
+   if(version!=_reviewVersion)return;
+   if(found?.Length!=batch.Length)throw new FormatException("Incomplete address lookup. Retry the checks.");
+   for(var i=0;i<batch.Length;i++)
+   {
+    var draft=batch[i].Draft;
+    var messages=new List<string>();
+    for(var j=0;j<NovaImportAddress.Parties.Length;j++)
+    {
+     var (part,label,props)=NovaImportAddress.Parties[j];
+     if(draft.EditedAddressParts.Contains(part) || !before[i][j].SequenceEqual(PartyValues(draft,part,props)))continue;
+     draft.SetAccountId(part,found[i].AccountId(part));
+     foreach(var prop in props)SetText(draft.Order,prop,GetText(found[i].Order,prop));
+     messages.AddRange(found[i].AddressLookupMessages.Where(m=>m.StartsWith(label+":",StringComparison.Ordinal)));
+    }
+    draft.AddressLookupMessages=[..messages,..found[i].AddressLookupMessages.Where(m=>!m.Contains(':'))];
+   }
+  }
+ }
+ static async Task<HashSet<string>> FindExisting(HttpClient http,string[] ids)
+ {
+  var existing=new HashSet<string>();
+  foreach(var batch in ids.Chunk(100)){
+   using var response=await http.PostAsJsonAsync("api/v1/tms/orders/import/check",batch);
+   await ApiResponse.Check(response);
+   existing.UnionWith(await response.Content.ReadFromJsonAsync<string[]>()??[]);
+  }
+  return existing;
+ }
+ void AddLocationMessages(string pro,IEnumerable<string> messages)
+ {
+  var parties=new List<string>();
+  foreach(var message in messages.Distinct()){
+   var party=NovaImportAddress.Parties.FirstOrDefault(p=>message==$"{p.Label}: no unique Nova address match; kept the imported address.");
+   if(party.Label is not null){parties.Add(party.Label.ToLowerInvariant());continue;}
+   if(NovaImportAddress.Parties.Any(p=>message.StartsWith($"{p.Label}: using the address from Nova account ",StringComparison.Ordinal)))
+    _addressNotes.Add((pro,message));
+   else _warnings.Add((pro,message));
+  }
+  if(parties.Count==0)return;
+  var names=parties.Count==1 ? parties[0] : string.Join(", ",parties.SkipLast(1))+" and "+parties[^1];
+  _addressNotes.Add((pro,$"Used the {names} {(parties.Count==1?"address":"addresses")} from the bill."));
+ }
+ async Task Create()
+ {
+  if(_busy || _receivingPdf || _pdfFailed || _checking || _checkFailed)return;
+  var pending=IncludedRows.Where(r=>ReviewIssue(r) is null).ToList();
+  if(pending.Count==0)return;
+  _busy=true;_error=null;_progress="Checking import...";
+  Row? attempted=null;
+  var creationStarted=false;
+  try{
+   using var http=Clients.CreateClient(ApiClients.Authorized);
+   _existing.UnionWith(await FindExisting(http,pending.Select(MappedPro).Where(pro=>pro.Length>0).ToArray()));
+   SkipDuplicatePros();
+   pending=IncludedRows.Where(r=>ReviewIssue(r) is null).ToList();
+   _progress="Creating orders...";
+   int consecutiveUnavailable=0;
+   _batchTotal=pending.Count;
+   _batchPosition=0;
+   foreach(var row in pending){
+    if(_existing.Contains(MappedPro(row))){_rows.Remove(row);_duplicateCount++;continue;}
+    attempted=row;
+    row.Order.Id=row.Draft.TagNumber;
+    try{row.Draft.Normalize(allowBlankPro:NativeWorkspace);}catch(FormatException ex){row.RecordClientFailure(ex.Message);continue;}
+    var terminal=Terminals.SingleOrDefault(t=>t.Id==row.Order.TerminalId);
+    row.Order.TerminalCode=terminal?.Code;
+    if(row.Scheduled is {} scheduled){row.Draft.ChangeLocalSchedule(scheduled);row.Order.ScheduledAt=DateTimeOffset.Parse(await JS.InvokeAsync<string>("auroraWorkspace.utc",scheduled.ToString("yyyy-MM-ddTHH:mm:ss")));}
+    creationStarted=true;
+    _batchPosition++;
+    if(_batchPosition==1 || _batchPosition%10==0 || _batchPosition==_batchTotal){_progress=$"Creating order {_batchPosition:N0} of {_batchTotal:N0}";StateHasChanged();}
+    using var response=await http.PostAsJsonAsync(NativeWorkspace?"api/v1/aurora/firebird/orders/import":"api/v1/tms/orders/import",row.Draft);
+    if(response.StatusCode is System.Net.HttpStatusCode.ServiceUnavailable or System.Net.HttpStatusCode.GatewayTimeout or System.Net.HttpStatusCode.BadGateway)
+    {
+     try { await ApiResponse.Check(response); }
+     catch (FormatException ex) { row.RecordClientFailure(ex.Message); }
+     row.CreateError=$"{row.CreateError} Check Orders before retrying.";
+     await Task.Delay(500);
+     var exists=await FindExisting(http,string.IsNullOrEmpty(row.Order.Id)?[]:[row.Order.Id]);
+     if(exists.Count>0){_existing.UnionWith(exists);row.CreateError=$"PRO {row.Order.Id} now exists. Verify it in Orders."; }
+     if(++consecutiveUnavailable>=3)throw new FormatException("Three consecutive order requests failed. Check the Nova connection, then resume the remaining orders.");
+     continue;
+    }
+    consecutiveUnavailable=0;
+    if(response.StatusCode==System.Net.HttpStatusCode.Conflict &&
+       (await response.Content.ReadFromJsonAsync<DuplicateImportPro>())?.Code==DuplicateImportPro.ErrorCode)
+    {
+     _rows.Remove(row);
+     _duplicateCount++;
+     _existing.Add(MappedPro(row));
+     continue;
+    }
+    try{await ApiResponse.Check(response);}
+    catch(FormatException ex) when(response.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Conflict or System.Net.HttpStatusCode.UnprocessableEntity)
+    {row.CreationFailed=true;row.CreateError=ex.Message;continue;}
+    if(NativeWorkspace){
+     var saved=await response.Content.ReadFromJsonAsync<NovaRecordDocument>();
+     row.Order.Id=saved!.OrderKey();
+     AddLocationMessages(row.Order.Id,saved.LocationWarnings);
+    }
+    _createdPros.Add(row.Order.Id);_existing.Add(row.Order.Id);_rows.Remove(row);
+   }
+   _file=null;_fileVersion++;_text="";
+  }catch(Exception ex){if(attempted is not null)
+   {
+    attempted.CreationFailed=true;
+    if(attempted.CreateError is null)
+     attempted.RecordClientFailure(ex is FormatException ? ex.Message : "Order request could not be confirmed. Check Orders before retrying.");
+   }
+   _error=creationStarted
+    ?$"{ex.Message} {_saved} orders created; {_rows.Count} remain. If a request lost its connection, check the orders list before retrying."
+    :$"{ex.Message} No orders were created in this attempt. {_rows.Count} {(_rows.Count==1?"order remains":"orders remain")} for review.";}
+  finally{await SaveReviewCounts();_batchTotal=0;_busy=false;await LoadHistory();if(_saved>0)await OnCreated.InvokeAsync();}
+ }
+}

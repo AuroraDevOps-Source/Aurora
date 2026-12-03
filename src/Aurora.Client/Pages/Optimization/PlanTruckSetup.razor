@@ -1,5 +1,12 @@
-<h3>Trucks</h3>
-<PlanFleetAvailability SourceJson="@SourceJson" OnApply="OnApply" />
+@if(TypeFleetPlanning.Enabled(RoutingInput.Parse(SourceJson)))
+{
+    <PlanEquipmentTypes SourceJson="@SourceJson" OnApply="OnApply" />
+}
+else
+{
+    <h3>Trucks</h3>
+    <PlanFleetAvailability SourceJson="@SourceJson" OnApply="OnApply" />
+}
 
 @code {
     [Parameter] public string SourceJson { get; set; } = "{}";

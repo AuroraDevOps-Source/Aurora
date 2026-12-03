@@ -14,12 +14,21 @@ public static class ManifestNotes
     public static string WithTripUntil(string? stored,DateOnly date)=>(PlanningLine(stored).Length>0?PlanningLine(stored)+"\n":"")+TripPrefix+date.ToString("yyyy-MM-dd")+"\n"+WithoutTrip(stored);
     private const string ConsolidationPrefix="Aurora customer consolidation v1 ";
     private static string ConsolidationLine(string? stored)=>WithoutTrip(stored).StartsWith(ConsolidationPrefix,StringComparison.Ordinal)?WithoutTrip(stored).Split('\n',2)[0].TrimEnd('\r'):"";
-    private static string WithoutMetadata(string? stored)=>ConsolidationLine(stored).Length==0?WithoutTrip(stored):WithoutTrip(stored).Split('\n',2).Skip(1).FirstOrDefault()??"";
+    private static string WithoutConsolidation(string? stored)=>ConsolidationLine(stored).Length==0?WithoutTrip(stored):WithoutTrip(stored).Split('\n',2).Skip(1).FirstOrDefault()??"";
+    private const string EquipmentPrefix="Aurora equipment type v1 ";
+    private static string EquipmentLine(string? stored)=>WithoutConsolidation(stored).StartsWith(EquipmentPrefix,StringComparison.Ordinal)?WithoutConsolidation(stored).Split('\n',2)[0].TrimEnd('\r'):"";
+    private static string WithoutMetadata(string? stored)=>EquipmentLine(stored).Length==0?WithoutConsolidation(stored):WithoutConsolidation(stored).Split('\n',2).Skip(1).FirstOrDefault()??"";
+    public static EquipmentTypeDto? EquipmentRequirement(string? stored)=>EquipmentLine(stored) is {Length:>0} line?JsonSerializer.Deserialize<EquipmentTypeDto>(line[EquipmentPrefix.Length..]):null;
+    public static string WithEquipment(string? stored,EquipmentTypeDto? type)
+    {
+        var parts=new[]{PlanningLine(stored),TripLine(stored),ConsolidationLine(stored),type is null?"":EquipmentPrefix+JsonSerializer.Serialize(type),Receipt(stored),Read(stored)};
+        return string.Join('\n',parts.Where(p=>p.Length>0));
+    }
     public static CustomerConsolidation? Consolidation(string? stored)=>ConsolidationLine(stored) is {Length:>0} line?JsonSerializer.Deserialize<CustomerConsolidation>(line[ConsolidationPrefix.Length..]):null;
     public static string WithConsolidation(string? stored,CustomerConsolidation data)
     {
         var state=PlanningLine(stored);var receipt=Receipt(stored);var notes=Read(stored);
-        return (state.Length>0?state+"\n":"")+(TripLine(stored).Length>0?TripLine(stored)+"\n":"")+ConsolidationPrefix+JsonSerializer.Serialize(data)+"\n"+(receipt.Length>0?receipt+"\n":"")+notes;
+        return (state.Length>0?state+"\n":"")+(TripLine(stored).Length>0?TripLine(stored)+"\n":"")+ConsolidationPrefix+JsonSerializer.Serialize(data)+"\n"+(EquipmentLine(stored).Length>0?EquipmentLine(stored)+"\n":"")+(receipt.Length>0?receipt+"\n":"")+notes;
     }
     public const string LockedPrefix="Aurora planning locked v1 ";
     public const string UnlockedPrefix="Aurora planning unlocked v1 ";
@@ -30,7 +39,7 @@ public static class ManifestNotes
     public static string WithReceipt(string? stored,string receipt)
     {
         var state=PlanningLine(stored);var notes=Read(stored);
-        return (state.Length==0?"":state+"\n")+(TripLine(stored).Length>0?TripLine(stored)+"\n":"")+(ConsolidationLine(stored).Length>0?ConsolidationLine(stored)+"\n":"")+receipt+(notes.Length==0?"":"\n"+notes);
+        return (state.Length==0?"":state+"\n")+(TripLine(stored).Length>0?TripLine(stored)+"\n":"")+(ConsolidationLine(stored).Length>0?ConsolidationLine(stored)+"\n":"")+(EquipmentLine(stored).Length>0?EquipmentLine(stored)+"\n":"")+receipt+(notes.Length==0?"":"\n"+notes);
     }
     public static string Receipt(string? stored)
     {
@@ -42,9 +51,9 @@ public static class ManifestNotes
     public static string Write(string? stored, string notes)
     {
         if (notes is null || notes.Length > 4000) throw new FormatException("Notes must be 4,000 characters or fewer.");
-        if(PlanningLine(notes).Length>0 || notes.StartsWith(ConsolidationPrefix,StringComparison.Ordinal) || notes.StartsWith(TripPrefix,StringComparison.Ordinal))throw new FormatException("Use Lock from optimization to change planning protection.");
+        if(PlanningLine(notes).Length>0 || notes.StartsWith(EquipmentPrefix,StringComparison.Ordinal) || notes.StartsWith(ConsolidationPrefix,StringComparison.Ordinal) || notes.StartsWith(TripPrefix,StringComparison.Ordinal))throw new FormatException("Use Lock from optimization to change planning protection.");
         var receipt = Receipt(stored);
         var state=PlanningLine(stored);
-        return (state.Length==0?"":state+"\n")+(TripLine(stored).Length>0?TripLine(stored)+"\n":"")+(ConsolidationLine(stored).Length>0?ConsolidationLine(stored)+"\n":"")+(receipt.Length == 0 ? notes : receipt + (notes.Length == 0 ? "" : "\n" + notes));
+        return (state.Length==0?"":state+"\n")+(TripLine(stored).Length>0?TripLine(stored)+"\n":"")+(ConsolidationLine(stored).Length>0?ConsolidationLine(stored)+"\n":"")+(EquipmentLine(stored).Length>0?EquipmentLine(stored)+"\n":"")+(receipt.Length == 0 ? notes : receipt + (notes.Length == 0 ? "" : "\n" + notes));
     }
 }

@@ -37,6 +37,7 @@ public sealed partial class FirebirdRoutingSource
 
     public async Task<string> ExcludeBookedTrucks(string request,DateOnly date,CancellationToken ct)
     {
+        if(TypeFleetPlanning.Enabled(RoutingInput.Parse(request)))return request;
         await using var db=await Open(ct);
         await using var tx=db.BeginTransaction(new FbTransactionOptions{TransactionBehavior=FbTransactionBehavior.Read|FbTransactionBehavior.Concurrency|FbTransactionBehavior.Wait});
         var root=RoutingInput.Parse(request);
@@ -105,7 +106,7 @@ public sealed partial class FirebirdRoutingSource
         var ids=await db.QueryAsync<long>(new CommandDefinition("""
             SELECT h.PB_ID FROM OPS_HEADER h JOIN CT_STAT s ON s.CTS_ID=h.PB_STATUS
             WHERE h.PB_TYPE='M' AND h.PB_DT_CANC IS NULL AND h.PB_LOCATION=@origin AND h.PBORIG=@origin AND h.PBDEST=@destination
-                AND CAST(h.PB_MFST_DATE AS DATE)=@date AND s.CTS_CODE IN ('UNAS','ASG') ORDER BY h.PB_ID
+                AND (h.PBORIG<>h.PBDEST OR CAST(h.PB_MFST_DATE AS DATE)=@date) AND s.CTS_CODE IN ('UNAS','ASG') ORDER BY h.PB_ID
             """,new{origin=origin.Code,destination=destination?.Code??origin.Code,date=date.ToDateTime(TimeOnly.MinValue)},tx,cancellationToken:ct));
         var snapshots=new List<ReplanSnapshot>();
         foreach(var id in ids)if(await Snapshot(db,tx,id,false,ct) is {} snapshot)snapshots.Add(snapshot);

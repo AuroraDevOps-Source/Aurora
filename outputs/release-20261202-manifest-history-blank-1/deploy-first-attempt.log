@@ -1,0 +1,15 @@
+sha256:f587995a196e0e0b3c557e1457514cad81bb6829378085a220a07aa33740ae76
+ROLLED BACK API.
+ Container aurora-auth-api Recreate 
+ Container aurora-auth-api Recreated 
+ Container aurora-auth-api Starting 
+ Container aurora-auth-api Started 
+ Container aurora-auth-api Recreate 
+ Container aurora-auth-api Recreated 
+ Container aurora-auth-api Starting 
+ Container aurora-auth-api Started 
+Traceback (most recent call last):
+  File "/opt/aurora-auth/releases/20261202-manifest-history-blank-1-deploy.py", line 33, in <module>
+    else:raise RuntimeError('Readiness failed')
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: Readiness failed

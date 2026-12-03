@@ -17,14 +17,14 @@
         }
         else
         {
-            <OrderDocumentImportDialog Terminals="_terminals" NativeWorkspace="@(!_local)" Statuses="_statuses" ImportBatch="ImportBatch" OrderPro="@OrderPro" />
+            <OrderDocumentImportDialog FreightOpsWorkspace="_freightOps" Terminals="_terminals" NativeWorkspace="@(!_local)" Statuses="_statuses" ImportBatch="ImportBatch" OrderPro="@OrderPro" />
         }
     </section>
 </main>
 @code {
     [SupplyParameterFromQuery(Name="import")] public Guid? ImportBatch {get;set;}
     [SupplyParameterFromQuery(Name="order")] public string? OrderPro {get;set;}
-    bool _loading = true, _local;
+    bool _loading = true, _local, _freightOps;
     string? _error;
     List<TerminalDto> _terminals = [];
     NovaManifestStatus[] _statuses=[];
@@ -37,6 +37,15 @@
         _error = null;
         try
         {
+            var destination = await Http.GetFromJsonAsync<DataEntryDestination>("api/v1/order-imports/destination")
+                ?? throw new HttpRequestException("Data Entry destination was unavailable.");
+            if (!destination.Enabled || destination.SetupMessage is not null)
+            {
+                _error = destination.SetupMessage ?? "Data Entry is turned off in this tenant's settings.";
+                return;
+            }
+            _freightOps = destination.Provider == "freightops";
+            if (_freightOps) return;
             var mode = await Http.GetFromJsonAsync<WorkspaceMode>("api/v1/synchronization/mode")
                 ?? throw new HttpRequestException("Workspace mode was unavailable.");
             _local = mode.Local;
@@ -57,7 +66,7 @@
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            _error = "Data Entry could not be loaded. Please retry.";
+            _error = "Data Entry could not load its connection settings. Please retry.";
         }
         finally { _loading = false; }
     }

@@ -2,14 +2,14 @@
     <Authorized>
         @if (!_confirm)
         {
-            <button class="outline-button" disabled="@Disabled" @onclick="()=>_confirm=true">@(ButtonText ?? $"Delete {RecordType}")</button>
+            <button type="button" class="outline-button" disabled="@Disabled" @onclick="()=>_confirm=true">@(ButtonText ?? $"Delete {RecordType}")</button>
         }
         else
         {
             <div class="delete-prompt" role="alert">
                 Delete @RecordType <strong>@Name</strong>?
-                <button class="outline-button" disabled="@Disabled" @onclick="()=>_confirm=false">Keep @RecordType</button>
-                <button class="primary-button" disabled="@Disabled" @onclick="Delete">Confirm delete</button>
+                <button type="button" class="outline-button" disabled="@Disabled" @onclick="()=>_confirm=false">Keep @RecordType</button>
+                <button type="button" class="primary-button" disabled="@Disabled" @onclick="Delete">Confirm delete</button>
             </div>
         }
     </Authorized>

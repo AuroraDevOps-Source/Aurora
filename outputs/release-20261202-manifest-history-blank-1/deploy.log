@@ -1,0 +1,6 @@
+sha256:a0aaf36c51cbed08597b13a8fb75745cf7a9b6fc589518b70c40346312f1fcb5
+DEPLOYED 20261202-manifest-history-blank-1; 7 API artifact hashes and readiness passed. Web and other services unchanged; no data changes.
+ Container aurora-auth-api Recreate 
+ Container aurora-auth-api Recreated 
+ Container aurora-auth-api Starting 
+ Container aurora-auth-api Started 

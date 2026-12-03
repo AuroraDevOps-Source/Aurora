@@ -1,0 +1,14 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Aurora.Contracts -> D:\Development\Aurora\src\Aurora.Contracts\bin\Debug\net10.0\Aurora.Contracts.dll
+D:\Development\Aurora\src\Aurora.Client\Pages\Orders\OrderDocumentImportDialog.razor(321,10): warning CS0414: The field 'OrderDocumentImportDialog._historyError' is assigned but its value is never used [D:\Development\Aurora\src\Aurora.Client\Aurora.Client.csproj]
+  Aurora.Client -> D:\Development\Aurora\src\Aurora.Client\bin\Debug\net10.0\Aurora.Client.dll
+  Aurora.Client (Blazor output) -> D:\Development\Aurora\src\Aurora.Client\bin\Debug\net10.0\wwwroot
+
+Build succeeded.
+
+D:\Development\Aurora\src\Aurora.Client\Pages\Orders\OrderDocumentImportDialog.razor(321,10): warning CS0414: The field 'OrderDocumentImportDialog._historyError' is assigned but its value is never used [D:\Development\Aurora\src\Aurora.Client\Aurora.Client.csproj]
+    1 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:16.99

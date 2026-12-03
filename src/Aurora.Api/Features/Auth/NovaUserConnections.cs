@@ -66,7 +66,17 @@ public sealed class UserAccessMiddleware(RequestDelegate next)
                 foreach(var claim in identity.Claims.Where(c=>c.Type==identity.RoleClaimType && c.Value.StartsWith("aurora:")).ToArray())identity.RemoveClaim(claim);
             }
             if(context.User.Identity is ClaimsIdentity current)foreach(var role in roles)current.AddClaim(new Claim(current.RoleClaimType,role));
-            if(!configuration.GetValue<bool>("Synchronization:LocalWorkspace") && (context.Request.Path.StartsWithSegments("/api/v1/aurora") || context.Request.Path.StartsWithSegments("/api/v1/routing") || context.Request.Path.StartsWithSegments("/api/v1/tms") || context.Request.Path.StartsWithSegments("/api/v1/order-imports")))
+            if(Aurora.Api.Features.Routing.DocumentDestinationGuard.LegacyDocumentPath(context.Request.Path.Value??""))
+            {
+                var freightJson=await db.QuerySingleOrDefaultAsync<string>(new CommandDefinition("SELECT public.aurora_tenant_data_entry_configuration()",cancellationToken:context.RequestAborted));
+                if(freightJson is not null && JsonSerializer.Deserialize<Aurora.Api.Features.Routing.DataEntryConfiguration>(freightJson) is {} destination && (!destination.Enabled || destination.UsesFreightOps))
+                {
+                    context.Response.StatusCode=409;
+                    await context.Response.WriteAsJsonAsync(new ApiErrorDto("This company creates Data Entry orders in FreightOps. Reload Data Entry before continuing."));
+                    return;
+                }
+            }
+            if(!Aurora.Api.Features.Routing.DocumentDestinationGuard.IndependentOfNova(context.Request.Path.Value??"") && !configuration.GetValue<bool>("Synchronization:LocalWorkspace") && (context.Request.Path.StartsWithSegments("/api/v1/aurora") || context.Request.Path.StartsWithSegments("/api/v1/routing") || context.Request.Path.StartsWithSegments("/api/v1/tms") || context.Request.Path.StartsWithSegments("/api/v1/order-imports")))
             {
                 try{context.Items[NovaUserConnections.ItemsKey]=connections.Resolve(connections.Read(membership.Json),tenant.TenantId);}
                 catch(System.Security.Cryptography.CryptographicException){context.Response.StatusCode=503;await context.Response.WriteAsJsonAsync(new ApiErrorDto("The saved Nova password could not be opened. Ask an administrator to re-enter it."));return;}

@@ -1,0 +1,4 @@
+.freight-line-scroll{overflow-x:auto}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:.6rem;border-bottom:1px solid var(--border-color,#dbe2ea);vertical-align:top}
+.freight-lines input{width:100%;min-width:5rem}.freight-lines th:nth-child(3){min-width:12rem}
+.review-pager{display:flex;align-items:center;gap:1rem;margin-bottom:1rem}.popup-actions{display:flex;justify-content:flex-end;gap:.75rem;margin-top:1.25rem}
+@media(max-width:700px){.review-pager{flex-wrap:wrap}}

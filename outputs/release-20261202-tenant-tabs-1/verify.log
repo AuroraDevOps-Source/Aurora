@@ -1,0 +1,5 @@
+{"member": "MSkinnell", "roles": ["aurora:Admin"], "tabs": ["aurora", "freightops", "hub"], "freightopsUrl": "https://covan.freightopsconnect.com/"}
+{"member": "bbatts", "roles": ["aurora:Admin"], "tabs": ["aurora", "freightops", "hub"], "freightopsUrl": "https://covan.freightopsconnect.com/"}
+api release: PASS
+web release: PASS
+Covan member tab checks, migration and readiness: PASS

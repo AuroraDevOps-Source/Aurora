@@ -18,6 +18,8 @@ public sealed record WorkspaceTenantDto(Guid Id, string Name);
 
 public sealed class ManifestDetailsDto
 {
+    public EquipmentTypeDto? RequiredEquipmentType {get;set;}
+    public string? PlanningRouteId {get;set;}
     public string BillToCode { get; set; } = "";
     public string BillToName { get; set; } = "";
     public string Carrier { get; set; } = "";

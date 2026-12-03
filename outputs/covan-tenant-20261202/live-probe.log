@@ -1,0 +1,22 @@
+Cannot load library libgssapi_krb5.so.2 
+Error: libgssapi_krb5.so.2: cannot open shared object file: No such file or directory
+Unhandled exception. System.Net.Http.HttpRequestException: Connection timed out (covan.freightopsconnect.com:443)
+ ---> System.Net.Sockets.SocketException (110): Connection timed out
+   at System.Net.Sockets.Socket.AwaitableSocketAsyncEventArgs.ThrowException(SocketError error, CancellationToken cancellationToken)
+   at System.Net.Sockets.Socket.AwaitableSocketAsyncEventArgs.System.Threading.Tasks.Sources.IValueTaskSource.GetResult(Int16 token)
+   at System.Net.Http.HttpConnectionPool.ConnectToTcpHostAsync(String host, Int32 port, HttpRequestMessage initialRequest, Boolean async, CancellationToken cancellationToken)
+   --- End of inner exception stack trace ---
+   at System.Net.Http.HttpConnectionPool.ConnectToTcpHostAsync(String host, Int32 port, HttpRequestMessage initialRequest, Boolean async, CancellationToken cancellationToken)
+   at System.Net.Http.HttpConnectionPool.ConnectAsync(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)
+   at System.Net.Http.HttpConnectionPool.CreateHttp11ConnectionAsync(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)
+   at System.Net.Http.HttpConnectionPool.InjectNewHttp11ConnectionAsync(QueueItem queueItem)
+   at System.Threading.Tasks.TaskCompletionSourceWithCancellation`1.WaitWithCancellationAsync(CancellationToken cancellationToken)
+   at System.Net.Http.HttpConnectionPool.SendWithVersionDetectionAndRetryAsync(HttpRequestMessage request, Boolean async, Boolean doRequestAuth, CancellationToken cancellationToken)
+   at System.Net.Http.SocketsHttpHandler.<SendAsync>g__CreateHandlerAndSendAsync|115_0(HttpRequestMessage request, CancellationToken cancellationToken)
+   at System.Net.Http.HttpClient.<SendAsync>g__Core|83_0(HttpRequestMessage request, HttpCompletionOption completionOption, CancellationTokenSource cts, Boolean disposeCts, CancellationTokenSource pendingRequestsCts, CancellationToken originalCancellationToken)
+   at Aurora.Api.Features.Routing.FreightOpsDocumentGateway.Connect(FreightOpsSecret settings, CancellationToken ct) in D:\Development\Aurora\src\Aurora.Api\Features\Routing\FreightOpsDocumentGateway.cs:line 88
+   at Aurora.Api.Features.Routing.FreightOpsDocumentGateway.ConvertDocument(IFormFile file, FreightOpsSecret settings, CancellationToken ct) in D:\Development\Aurora\src\Aurora.Api\Features\Routing\FreightOpsDocumentGateway.cs:line 101
+   at Program.<Main>$(String[] args) in D:\Development\Aurora\outputs\covan-tenant-20261202\probe\Program.cs:line 31
+   at Program.<Main>$(String[] args) in D:\Development\Aurora\outputs\covan-tenant-20261202\probe\Program.cs:line 34
+   at Program.<Main>$(String[] args) in D:\Development\Aurora\outputs\covan-tenant-20261202\probe\Program.cs:line 34
+   at Program.<Main>(String[] args)

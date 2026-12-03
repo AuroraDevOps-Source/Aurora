@@ -618,4 +618,6 @@ var metadata=ManifestNotes.WithTripUntil(ManifestNotes.SetPlanningLock(ManifestN
 metadata=ManifestNotes.Write(metadata,"Changed note");
 Check(ManifestNotes.TripUntil(metadata)==new DateOnly(2030,1,3)&&ManifestNotes.Consolidation(metadata)?.Held==true&&ManifestNotes.OptimizationLocked(metadata)&&ManifestNotes.Read(metadata)=="Changed note","note edits preserve trip reservation and consolidation metadata");
 EquipmentTypeChecks.Run(Check);
+TypePlanningChecks.Run(Check,Reject);
+TerminalLegChecks.Run(Check,Reject);
 Console.WriteLine($"{count} routing checks passed including scoped manual additions and equipment profiles.");

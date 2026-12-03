@@ -20,15 +20,14 @@
                     {
                         @if (_navigation?.IsVisible(product.Code) == true)
                         {
-                        <MudButton Class="@HeaderClass(product)" Href="@(product.HasAccess ? ProductWorkspace.RouteFor(product.Code) : null)"
-                                   OnClick="@(() => ExplainRestrictedAccess(product))">
+                        <MudButton Class="@HeaderClass(product)" Href="@ProductWorkspace.RouteFor(product.Code)">
                             @ProductWorkspace.NameFor(product.Code)
                         </MudButton>
                         }
                         @if (product.Code == ProductWorkspace.Aurora && _navigation?.DataEntry == true)
                         {
                             <MudButton Class="@(new Uri(Navigation.Uri).AbsolutePath == "/data-entry" ? "mud-inherit-text header-link active" : "mud-inherit-text header-link")"
-                                       Href="@(product.HasAccess ? "/data-entry" : null)" OnClick="@(() => ExplainRestrictedAccess(product))">Data Entry</MudButton>
+                                       Href="/data-entry">Data Entry</MudButton>
                         }
                     }
                 </nav>
@@ -114,12 +113,6 @@
     }
     private void TenantSaved() => Navigation.NavigateTo(Navigation.Uri, forceLoad: true);
     private List<ProductDto> _products = [];
-
-    private void ExplainRestrictedAccess(ProductDto product)
-    {
-        if (!product.HasAccess)
-            Snackbar.Add($"Ask your administrator to assign you a role in {product.Name} to open this application.", Severity.Info);
-    }
 
     private string HeaderClass(ProductDto product) =>
         ProductWorkspace.CodeFor(new Uri(Navigation.Uri).AbsolutePath) == product.Code

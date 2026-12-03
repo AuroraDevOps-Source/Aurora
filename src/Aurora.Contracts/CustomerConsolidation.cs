@@ -1,6 +1,9 @@
 namespace Aurora.Contracts;
 
-public sealed record CustomerConsolidation(string Customer,string AddressKey,string EquipmentType,decimal MaximumWeight,decimal MaximumCubes,bool Held,Dictionary<long,decimal> EstimatedCubes);
+public sealed record CustomerConsolidation(string Customer,string AddressKey,string EquipmentType,decimal MaximumWeight,decimal MaximumCubes,bool Held,Dictionary<long,decimal> EstimatedCubes)
+{
+    public string? BillTo {get;init;}
+}
 public sealed record ConsolidationRelease(string Revision);
 public sealed record ConsolidationProgress(string Customer,bool Held,decimal Weight,decimal Cubes,decimal MaximumWeight,decimal MaximumCubes,int EstimatedOrders)
 {

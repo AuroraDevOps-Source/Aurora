@@ -179,14 +179,21 @@ public sealed partial class FirebirdRoutingSource
             {
                 var manifest = existing.SingleOrDefault(e => Text(e.Reference) == ExportKey(tenant.TenantId, draftId, route.Vehicle))
                     ?? throw new FormatException("The saved Nova export does not match the selected routes.");
+                if(TypeFleetPlanning.Enabled(root)&&!JsonNode.DeepEquals(JsonSerializer.SerializeToNode(ManifestNotes.EquipmentRequirement(manifest.Notes)),JsonSerializer.SerializeToNode(TypeFleetPlanning.Requirement(root,route.Vehicle))))
+                    throw new FormatException("The saved manifest's equipment requirement differs from this plan.");
                 await VerifyManifest(fb, tx, manifest.Id, endpoints, Ordered(route).Select(p => Native(root, p.ProNumber).Stop).ToArray(), ct);
                 result.Add(route.Vehicle, manifest.Id);
             }
             await tx.RollbackAsync(ct);
             return result;
         }
+        if(TypeFleetPlanning.Enabled(root))
+        {
+            draftJson=TypeFleetPlanning.Apply(draftJson,await ReadPlanningFleet(ct));root=RoutingInput.Parse(draftJson);
+            if(routes.Any(r=>TypeFleetPlanning.Requirement(root,r.Vehicle) is null))throw new FormatException("The route's equipment type is missing. Start a new plan.");
+        }
         // Serialize bookings against other exports and dispatcher assignments.
-        foreach(var unit in routes.Select(r=>r.Vehicle).Order(StringComparer.Ordinal))
+        foreach(var unit in routes.Where(_=>!TypeFleetPlanning.Enabled(root)).Select(r=>r.Vehicle).Order(StringComparer.Ordinal))
             await fb.QueryAsync<long>(new CommandDefinition("SELECT EH_ID FROM EQUIP_HEADER WHERE TRIM(EH_UNIT_ID)=@unit ORDER BY EH_ID WITH LOCK",new{unit},tx,cancellationToken:ct));
         var zone=TimeZoneInfo.FindSystemTimeZoneById(Options.TimeZoneId);
         var plannedDrivers=new Dictionary<string,long?>();
@@ -230,11 +237,11 @@ public sealed partial class FirebirdRoutingSource
         foreach(var route in routes)
         {
             var date=DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(route.Departure??DateTimeOffset.UtcNow,zone).DateTime);
-            if(ManifestReplanning.Included(draftJson).Any(m=>m.Date!=date))throw new FormatException("The route date differs from the included manifests. Start a new plan.");
+            if(!endpoints.Transfer && ManifestReplanning.Included(draftJson).Any(m=>m.Date!=date))throw new FormatException("The route date differs from the included manifests. Start a new plan.");
             if(RoutingInput.Parse(draftJson)["reporting"]?["tripRestRules"] is not null && (route.Return is null || route.Departure is null))throw new FormatException("The multi-day route is missing departure or return times. Run optimization again before creating manifests.");
             var end=DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(route.Return??route.Departure??DateTimeOffset.UtcNow,zone).DateTime);
             if(end<date||end.DayNumber-date.DayNumber>14)throw new FormatException("The route has an invalid planning horizon.");
-            for(var day=date;day<=end;day=day.AddDays(1))
+            for(var day=date;!TypeFleetPlanning.Enabled(root)&&day<=end;day=day.AddDays(1))
                 if((await BookedTrucks(fb,tx,ManifestReplanning.Included(draftJson).Select(m=>m.Id).ToArray(),day,ct)).Contains(route.Vehicle))
                     throw new FormatException($"Truck {route.Vehicle} was reserved by another manifest. Nothing was saved; start a new plan.");
         }
@@ -243,6 +250,7 @@ public sealed partial class FirebirdRoutingSource
         var equipment = new Dictionary<string, PlannedManifestEquipment>();
         foreach (var route in routes)
         {
+            if(TypeFleetPlanning.Enabled(root)){equipment.Add(route.Vehicle,new(null,null));continue;}
             var matches = (await fb.QueryAsync<NovaFleetRow>(new CommandDefinition("""
                 SELECT h.EH_ID AS NativeId, TRIM(h.EH_UNIT_ID) AS Unit,
                     TRIM(t.CTT_CODE) AS Kind, TRIM(t.CTT_DESC) AS Description
@@ -261,6 +269,10 @@ public sealed partial class FirebirdRoutingSource
             if (!await RoutingStopAvailable(fb,tx,native.Order,native.Stop,native.Kind,terminal,
                 native.Kind=="P"?pickupStatuses:readyStatuses,existingOrders,ct))
                 throw new FormatException($"Nova order {native.Order} changed or is already manifested. Refresh its source before finishing.");
+            var report= root["reporting"]?["orders"]?.AsObject().Select(p=>p.Value)
+                .SingleOrDefault(r=>r?["nativeStopId"]?.ToString()==native.Stop.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            if(RoutingInput.Text(report?["nativePlanningState"]) is {} planned && planned!=await ReadPlanningState(fb,tx,native.Stop,ct))
+                throw new FormatException($"Nova order {native.Order} was edited after this plan was created. Cancel this plan and refresh Orders before planning again.");
         }
         foreach (var route in routes)
         {
@@ -271,6 +283,7 @@ public sealed partial class FirebirdRoutingSource
                 ? TimeZoneInfo.ConvertTime(departure, TimeZoneInfo.FindSystemTimeZoneById(Options.TimeZoneId)).Date : now.Date;
             var oldNotes=replacing?await fb.ExecuteScalarAsync<string?>(new CommandDefinition("SELECT PB_NOTES FROM OPS_HEADER WHERE PB_ID=@id",new{id},tx,cancellationToken:ct)):null;
             var savedNotes=ManifestNotes.WithTripUntil(ManifestNotes.WithReceipt(oldNotes,fingerprint),DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(route.Return??route.Departure??DateTimeOffset.UtcNow,zone).DateTime));
+            savedNotes=ManifestNotes.WithEquipment(savedNotes,TypeFleetPlanning.Requirement(root,route.Vehicle));
             if(replacing)
                 await fb.ExecuteAsync(new CommandDefinition("UPDATE OPS_HEADER SET PB_EXTERNAL_REF=@reference,PB_NOTES=@savedNotes,PB_MFST_DATE=@day,PB_PLANNED_TRAILER=@trailer,PB_PLANNED_TRACTOR=@tractor,PB_PLANNED_DRIVER=@driver WHERE PB_ID=@id",
                     new{id,reference=ExportKey(tenant.TenantId,draftId,route.Vehicle),savedNotes,day,trailer=equipment[route.Vehicle].Trailer,tractor=equipment[route.Vehicle].Tractor,driver=plannedDrivers.GetValueOrDefault(route.Vehicle)},tx,cancellationToken:ct));

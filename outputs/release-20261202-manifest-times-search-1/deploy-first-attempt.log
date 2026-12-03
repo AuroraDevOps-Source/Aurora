@@ -1,0 +1,24 @@
+sha256:402e608ff72e159b22ac9ad8794be75faa658d194481442b1ae8c0e5b9fa0e41
+sha256:807a0da7b465397f9f92805313905ce67639b78e9feeb9961147702d58c08932
+ Container aurora-auth-web Recreate 
+ROLLED BACK API and web.
+ Container aurora-auth-api Recreate 
+ Container aurora-auth-web Recreated 
+ Container aurora-auth-api Recreated 
+ Container aurora-auth-api Starting 
+ Container aurora-auth-web Starting 
+ Container aurora-auth-web Started 
+ Container aurora-auth-api Started 
+ Container aurora-auth-web Recreate 
+ Container aurora-auth-api Recreate 
+ Container aurora-auth-web Recreated 
+ Container aurora-auth-api Recreated 
+ Container aurora-auth-api Starting 
+ Container aurora-auth-web Starting 
+ Container aurora-auth-web Started 
+ Container aurora-auth-api Started 
+Traceback (most recent call last):
+  File "/opt/aurora-auth/releases/20261202-manifest-times-search-1-deploy.py", line 39, in <module>
+    assert inspect('aurora-auth-api')['HostConfig']['ExtraHosts']==old['api']['HostConfig']['ExtraHosts']
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError

@@ -16,7 +16,7 @@ public partial class Routing
     private bool _workspaceFinished, _savingManifest, _planCancelled, _cancellingPlan;
     private string? _planName;
     private int AcceptedRoutes => _result?.Routes.Count(r => r.Pros.Count > 0) ?? 0;
-    private ReplanManifest[] IncludedManifests => _sourceJson is null?[]:ManifestReplanning.Included(_sourceJson);
+    private ReplanManifest[] IncludedManifests => ReviewData.IncludedManifests;
     private string[] UnscheduledManifestOrders => IncludedManifests.SelectMany(m=>m.OrderIds).Where(id=>_result is not null && !_result.Routes.Any(r=>r.Pros.Any(p=>p.ProNumber==id))).ToArray();
     private async Task CancelPlan()
     {
@@ -61,7 +61,7 @@ public partial class Routing
     private void ApplyFleet(string json)
     {
         SetInput(json, _sourceName, preserveResult: true);
-        _setupMessage = _result is null ? null : "Truck settings updated. Re-optimize to update the routes.";
+        _setupMessage = _result is null ? null : "Equipment settings updated. Re-optimize to update the routes.";
     }
     private async Task<bool> StartPlanning(string json, string fileName, bool quick)
     {
@@ -162,8 +162,8 @@ public partial class Routing
         StateHasChanged();
     }
 
-    private bool IsRemoved(string orderId) => _sourceJson is not null && PlanOrderDecisions.Get(RoutingInput.Parse(_sourceJson), orderId) == PlanOrderDecisions.Excluded;
-    private IReadOnlyList<DroppedOrderDto> LeftOffOrders => _sourceJson is not null && _result is not null ? PlannerLeftOff.Read(_sourceJson, _result) : [];
+    private bool IsRemoved(string orderId) => _sourceJson is not null && PlanOrderDecisions.Get(PlanRoot, orderId) == PlanOrderDecisions.Excluded;
+    private IReadOnlyList<DroppedOrderDto> LeftOffOrders => ReviewData.LeftOffOrders;
     private bool CanEditOrders => !IsWorking && !_workspaceFinished && !_planCancelled && !_appointmentEditing;
     private DotNetObjectReference<Routing>? _dragReference;
     [JSInvokable]
@@ -190,7 +190,7 @@ public partial class Routing
         get
         {
             if (_completedSessionId is null || _result is null || _sourceJson is null) return [];
-            return PlanOrderDecisions.UnscheduledPins(_sourceJson, _result);
+            return ReviewData.UnscheduledPins;
         }
     }
     private async Task AcceptCandidate(string candidateId)

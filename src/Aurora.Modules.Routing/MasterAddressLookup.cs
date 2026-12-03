@@ -79,8 +79,8 @@ public sealed class MasterAddressLookup(HttpClient client, IOptions<PtvSettings>
         if (string.IsNullOrWhiteSpace(settings.Value.ApiKey)) return (values, "Saved, but automatic address lookup is not configured. Contact your administrator.");
         try
         {
-            var address = string.Join(", ", addressKeys.Select(Get).Where(v => !string.IsNullOrWhiteSpace(v)));
-            using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.myptv.com/geocoding/v1/locations/by-text?searchText=" + Uri.EscapeDataString(address));
+            var query = AddressQuery(Get("ADDR1")!, Get("CITY"), Get("STATE"), Get("ZIP"), Get(countryKey));
+            using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.myptv.com/geocoding/v1/locations/by-address?" + query);
             request.Headers.Add("ApiKey", settings.Value.ApiKey);
             using var response = await client.SendAsync(request, ct);
             if (!response.IsSuccessStatusCode)
@@ -104,6 +104,26 @@ public sealed class MasterAddressLookup(HttpClient client, IOptions<PtvSettings>
         {
             return (values, "Saved, but " + (e is JsonException ? "the address service returned an unreadable response." : e is OperationCanceledException ? "the address lookup timed out." : "the address service could not be reached. Check the server connection and try again."));
         }
+    }
+
+    private static string AddressQuery(string addressLine, string? city, string? state, string? postalCode, string? country)
+    {
+        // Nova stores the house number in ADDR1. Keep unrecognized formats intact in
+        // street (supported by PTV), rather than guessing or dropping address data.
+        var parts = System.Text.RegularExpressions.Regex.Match(addressLine,
+            @"^(?<houseNumber>\d+[A-Za-z]?(?:-\d+[A-Za-z]?|\s+\d+/\d+)?)\s+(?<street>.+?)$");
+        var fields = new Dictionary<string, string?>
+        {
+            ["country"] = country,
+            ["state"] = state,
+            ["locality"] = city,
+            ["postalCode"] = postalCode,
+            ["street"] = parts.Success ? parts.Groups["street"].Value : addressLine,
+            ["houseNumber"] = parts.Success ? parts.Groups["houseNumber"].Value : null
+        };
+        // PTV's street field excludes building, floor and apartment details from ADDR2/3.
+        return string.Join("&", fields.Where(p => !string.IsNullOrWhiteSpace(p.Value))
+            .Select(p => p.Key + "=" + Uri.EscapeDataString(p.Value!)));
     }
 
     private static string MatchFailure(JsonElement root)

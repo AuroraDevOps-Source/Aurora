@@ -12,12 +12,14 @@ public sealed partial class FirebirdRoutingSource
     // prevent settings from leaking across connected Nova databases or renamed units.
     private string EquipmentProfileKey(long id) => $"nova-profile:{Options.SourceKey}:{id}";
 
-    public async Task<EquipmentTypeTemplate[]> ReadEquipmentTypes(CancellationToken ct)
-    {
-        await using var pg=await factory.OpenConnectionAsync(ct);
-        var rows=await pg.QueryAsync<string>(new CommandDefinition("SELECT data::text FROM aurora_equipment_type ORDER BY code",cancellationToken:ct));
-        return rows.Select(json=>JsonSerializer.Deserialize<EquipmentTypeTemplate>(json)!).ToArray();
-    }
+    public Task<EquipmentTypeTemplate[]> ReadEquipmentTypes(CancellationToken ct) =>
+        new EquipmentTypeTemplateStore(factory,tenant).List(ct);
+
+    public Task<EquipmentTypeTemplate> SaveEquipmentType(EquipmentTypeTemplate input,bool create,CancellationToken ct) =>
+        new EquipmentTypeTemplateStore(factory,tenant).Save(input,create,ct);
+
+    public Task DeleteEquipmentType(string code,long revision,CancellationToken ct) =>
+        new EquipmentTypeTemplateStore(factory,tenant).Delete(code,revision,ct);
 
     public async Task<EquipmentRoutingProfile> ReadEquipmentProfile(long id, CancellationToken ct)
     {
@@ -35,23 +37,24 @@ public sealed partial class FirebirdRoutingSource
         await using var pg = await factory.OpenConnectionAsync(ct);
         await using var tx = await pg.BeginTransactionAsync(ct);
         await Lock(pg, tx, ct);
+        await EquipmentTypeTemplateStore.Lock(pg,tx,tenant.TenantId,ct);
         await using var fb = await Open(ct);
         await using var nativeTx = BeginCreate(fb);
         var record = await ReadRecord(fb, nativeTx, "fleet", id, true, ct);
         if(record.Revision != input.EquipmentRevision) throw new FormatException("Equipment changed. Reopen it before saving its routing profile.");
-        if(input.EquipmentType is {} template)
-        {
-            template.Validate();
-            if(!await pg.ExecuteScalarAsync<bool>(new CommandDefinition("SELECT EXISTS(SELECT 1 FROM aurora_equipment_type WHERE code=@Code)",new{template.Code},tx,cancellationToken:ct)))throw new FormatException("The selected equipment type no longer exists.");
-            var fields=record.Parts.Single(p=>p.Key=="header").Fields.ToDictionary(f=>f.Key,f=>f.Value);
-            if(template.Fields(true).Any(pair=>!EquipmentTypeTemplate.SameNumber(fields.GetValueOrDefault(pair.Key),pair.Value)))throw new FormatException("Equipment values changed. Reopen the equipment before saving its type details.");
-        }
         var code = EquipmentProfileKey(id);
         var json = await pg.QuerySingleOrDefaultAsync<string>(new CommandDefinition(
             "SELECT data::text FROM routing_equipment_type WHERE tenant_id=@TenantId AND code=@code",
             new { tenant.TenantId, code }, tx, cancellationToken:ct));
         var current = json is null ? new EquipmentRoutingProfile() : JsonSerializer.Deserialize<EquipmentRoutingProfile>(json)!;
         if(current.Revision != input.Revision) throw new FormatException("Routing profile changed. Reopen the equipment before saving.");
+        if(input.EquipmentType is {} template)
+        {
+            template.Validate();
+            if(current.EquipmentType?.Code!=template.Code && !await EquipmentTypeTemplateStore.IsActive(pg,tx,tenant.TenantId,template.Code,ct))throw new FormatException("The selected equipment type no longer exists.");
+            var fields=record.Parts.Single(p=>p.Key=="header").Fields.ToDictionary(f=>f.Key,f=>f.Value);
+            if(template.Fields(true).Any(pair=>!EquipmentTypeTemplate.SameNumber(fields.GetValueOrDefault(pair.Key),pair.Value)))throw new FormatException("Equipment values changed. Reopen the equipment before saving its type details.");
+        }
         var defaultDriver = input.SetDefaultDriver ? input.DefaultDriverId : current.DefaultDriverId;
         if(defaultDriver is {} driverId)
         {
@@ -83,6 +86,15 @@ public sealed partial class FirebirdRoutingSource
             EquipmentRoutingProfiles.Validate(setting.Profile);
             var type = keys[row.Code];
             type.RoutingProfile = setting.Profile;
+            if(setting.EquipmentType is {} template)
+            {
+                type.PlanningTypeCode=template.Code;type.CargoType=template.FreightType;type.LoadPosition=template.LoadingAccess;
+                type.LengthWithPower=(double?)template.LengthWithPower;type.Axles=template.Axles;
+                // Restore the configured precision only while Nova still holds its rounded value.
+                double? Exact(double? native,decimal? saved)=>saved is {} value&&native==(double)decimal.Round(value,1,MidpointRounding.AwayFromZero)?(double)value:native;
+                type.InteriorLength=Exact(type.InteriorLength,template.InteriorLength);type.InteriorWidth=Exact(type.InteriorWidth,template.InteriorWidth);type.InteriorHeight=Exact(type.InteriorHeight,template.InteriorHeight);
+                type.ExteriorLength=Exact(type.ExteriorLength,template.ExteriorLength);type.ExteriorWidth=Exact(type.ExteriorWidth,template.ExteriorWidth);type.ExteriorHeight=Exact(type.ExteriorHeight,template.ExteriorHeight);
+            }
             foreach(var unit in catalog.Units.Where(u=>u.TypeCode==type.Code))unit.DriverId=setting.DefaultDriverId;
             // Explicitly configured equipment represents the complete cargo-carrying rig.
             // Capacity and costs must still be configured before it is planning-ready.

@@ -1,0 +1,11 @@
+@page "/"
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@inject NavigationManager Navigation
+<!DOCTYPE html><html><head><base href="/" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@@mdi/font@7.4.47/css/materialdesignicons.min.css" />
+<link rel="stylesheet" href="_content/MudBlazor/MudBlazor.min.css" /><link rel="stylesheet" href="/css/route-optimization.css" /><link rel="stylesheet" href="/css/app.css" /><link rel="stylesheet" href="/Aurora.Client.styles.css" />
+<style>body{font-family:"Segoe UI",sans-serif;font-size:14px;background:#f3f5fa}.preview-nav{background:#132034;color:white;padding:18px 28px}.preview-nav a{color:white;margin-right:22px}.tms-main{max-width:1250px;margin:24px auto;padding:0 24px}h1{font-size:18px;margin-bottom:20px}</style><HeadOutlet /></head><body>
+<div class="preview-nav">Local preview · simulated requests only <a href="/?provider=freightops">FreightOps</a><a href="/?provider=nova">Nova</a></div>
+<main class="tms-main"><h1>Data Entry</h1><Aurora.Client.Pages.Orders.OrderDocumentImportDialog FreightOpsWorkspace="@(Navigation.Uri.Contains("provider=freightops"))" NativeWorkspace="true" @rendermode="new InteractiveServerRenderMode(prerender:false)" /></main>
+<script src="/js/workspace.js"></script><script src="_framework/blazor.web.js"></script></body></html>

@@ -1,4 +1,5 @@
 @page "/routing"
+@using System.Text.Json.Nodes
 @page "/aurora/planning"
 @layout PlanningLayout
 @inject NavigationManager Navigation
@@ -22,7 +23,7 @@
             <button class="text-button" @onclick="CancelPlan" disabled="@(IsWorking || _workspaceFinished || _planCancelled || WorkspaceDraftId is null)">@(_cancellingPlan ? "Cancelling…" : "Cancel plan")</button>
             @if (_result is not null)
             {
-                <button class="outline-button" disabled="@(!CanEditSettings)" @onclick="OpenTruckSettings">Trucks</button>
+                <button class="outline-button" disabled="@(!CanEditSettings)" @onclick="OpenTruckSettings">Equipment types</button>
                 <button class="outline-button" disabled="@(!CanEditSettings)" @onclick="()=>_showAppointments=true">Appointments</button>
                 <button class="outline-button" disabled="@(!CanOptimize)" @onclick="() => Optimize()">@(_busy ? "Optimizing..." : "Re-optimize")</button>
                 <button class="primary-button" @onclick="FinishWorkspace" disabled="@(_savingManifest || IsWorking || _appointmentEditing || _workspaceFinished || _planCancelled || _completedSessionId is null || UnscheduledPins.Count > 0 || UnscheduledManifestOrders.Length>0 || _result?.Summary?.Scheduled is not > 0 || AcceptedRoutes == 0)">@(_savingManifest ? "Saving..." : "Save manifests")</button>
@@ -31,7 +32,7 @@
     </header>
     @if(_sourceJson is not null)
     {
-        var reportRows=RoutingInput.Parse(_sourceJson)["reporting"]?["orders"]?.AsObject().Select(p=>p.Value).ToArray()??[];
+        var reportRows=PlanRoot["reporting"]?["orders"]?.AsObject().Select(p=>p.Value).ToArray()??[];
         var estimated=reportRows.Count(r=>r?["volumeEstimated"]?.GetValue<bool>()==true);
         var missing=reportRows.Count(r=>r?["volumeMissing"]?.GetValue<bool>()==true);
         @if(estimated>0){<p role="status">@estimated orders use estimated cubes. Cubic utilization includes estimates.</p>}
@@ -66,7 +67,7 @@
             @if (_error is not null) { <p class="alert" role="alert">@RoutingDisplayText.Clean(_error)</p> }
             @if (_session?.Warning is { } warning) { <p role="status">@RoutingDisplayText.Clean(warning)</p> }
                 <div class="manifest-table-wrap"><table class="manifest-table">
-                    <thead><tr><th>Result</th><th>Orders routed</th><th>Unrouted</th><th>Trucks</th><th>Miles</th><th>Cost</th><th></th></tr></thead>
+                    <thead><tr><th>Result</th><th>Orders routed</th><th>Unrouted</th><th>Routes</th><th>Miles</th><th>Cost</th><th></th></tr></thead>
                     <tbody>
                     @foreach (var candidate in _session?.Candidates.Reverse() ?? Enumerable.Empty<PlanningCandidateDto>())
                     {
@@ -92,13 +93,13 @@
         @if (_sourceJson is not null)
         {
             <fieldset disabled="@(IsWorking || _workspaceFinished || _planCancelled)">
-                <button class="outline-button" disabled="@(!CanEditSettings)" @onclick="OpenTruckSettings">Trucks</button>
+                <button class="outline-button" disabled="@(!CanEditSettings)" @onclick="OpenTruckSettings">Equipment types</button>
                 <details class="planning-advanced"><summary>Selected orders (@_draft?.Orders)</summary>
                     <div class="manifest-table-wrap"><table class="manifest-table"><thead><tr><th>PRO / Order</th><th>Customer / destination</th></tr></thead><tbody>
                         @foreach (var order in _draft?.Deliveries ?? []) { <tr><td>@order.Id</td><td>@order.Name</td></tr> }
                     </tbody></table></div>
                 </details>
-                @if (_draft is { Trucks: 0 }) { <p role="status">Select at least one available truck.</p> }
+                @if (_draft is { Trucks: 0 }) { <p role="status">Select at least one equipment type.</p> }
                 <div class="popup-actions">
                     <button class="outline-button" disabled="@(!CanEditSettings)" @onclick="()=>_showAppointments=true">Appointments</button>
                     <button class="primary-button" disabled="@(!CanOptimize)" @onclick="OpenTruckSettings">@(_busy ? "Optimizing..." : "Optimize")</button>
@@ -111,6 +112,8 @@
 else
 {
     <section class="results-page">
+        @if (FleetLimitWarning is {} fleetWarning)
+        { <div class="alert" role="alert">@fleetWarning</div> }
 
         @if (!string.IsNullOrWhiteSpace(_result.SummaryError))
         {
@@ -135,7 +138,7 @@ else
                 @if (_tab == ResultTab.Manifest)
                 {
                     <div class="panel-body">
-                        <div class="section-title"><div><span>ROUTE MANIFEST</span><h2>Truck assignments</h2></div><small>@_result.Routes.Count routes</small></div>
+                        <div class="section-title"><div><span>ROUTE MANIFEST</span><h2>Planned routes</h2></div><small>@_result.Routes.Count routes</small></div>
                         @if (_result.Routes.Count == 0)
                         {
                             <div class="empty-state compact">No routes were returned.</div>
@@ -144,21 +147,23 @@ else
                         {
                             var color = RouteColor(_result.Routes.ToList().IndexOf(route));
                             var costPerStop = route.ManifestStops > 0 ? (route.Cost / route.ManifestStops).ToString("C2") : "N/A";
-                            <details class="route-card @(_selectedVehicle == route.Vehicle ? "map-selected" : "")" open="@(_selectedVehicle == route.Vehicle)" @key="(_result, route.Vehicle)" data-route-truck="@route.Vehicle">
+                            <details class="route-card @(_selectedVehicle == route.Vehicle ? "map-selected" : "")" open="@(_selectedVehicle == route.Vehicle)" @key="route.Vehicle" data-route-truck="@route.Vehicle">
                                 <summary @onclick="()=>SelectManifest(_selectedVehicle == route.Vehicle ? null : route.Vehicle)" @onclick:preventDefault>
                                     <span class="route-swatch" style="background:@color"></span>
                                     <span class="truck-icon">▰</span>
-                                    <strong>@route.Vehicle</strong>
+                                    <strong>@RouteLabel(route.Vehicle)</strong>
                                     <span>@route.Pros.Count PROs</span><span>@route.ManifestStops stops</span><span>@((route.Kilometers * 0.621371).ToString("N0")) mi</span>
                                     <span title="Optimizer-reported load utilization for this truck, separate from its working hours">@route.LoadUtilization.ToString("P0") load</span>
                                     <b>@Duration(route.EstimatedSeconds)</b>
-                                    @if (_sourceJson is not null && PlannerOvertime.OverShiftMinutes(_sourceJson, route) is > 0 and var overtime)
+                                    @if (_sourceJson is not null && PlannerOvertime.OverShiftMinutes(PlanRoot, route) is > 0 and var overtime)
                                     {
                                         <span class="shift-overtime" title="Time beyond the planned shift">@overtime min over shift</span>
                                     }
                                     <b class="manifest-cost" title="Estimated route cost from configured rates">@route.Cost.ToString("C2")</b>
                                     <b class="manifest-cost" title="Estimated route cost divided by manifest stops">@costPerStop / stop</b>
                                 </summary>
+                                @if (_selectedVehicle == route.Vehicle)
+                                {
                                 <div class="manifest-detail">
                                     <div class="manifest-header-grid">
                                         <div><span>Date optimized</span><strong>@_result.OptimizedAt.ToLocalTime().ToString("M/d/yyyy h:mm tt")</strong></div>
@@ -172,7 +177,7 @@ else
                                     </div>
                                     @if (PreviousRoute(route.Vehicle) is { } previous)
                                     {
-                                        <p class="manifest-comparison">Same truck, previous run: @MoneyDelta(route.Cost - previous.Cost) cost · @DistanceDelta(route.Kilometers - previous.Kilometers). Orders may have moved between trucks.</p>
+                                        <p class="manifest-comparison">Same route slot, previous run: @MoneyDelta(route.Cost - previous.Cost) cost · @DistanceDelta(route.Kilometers - previous.Kilometers). Orders may have moved between routes.</p>
                                     }
                                     <div class="manifest-totals">
                                         <div><span>Stops</span><strong>@route.ManifestStops.ToString("N0")</strong></div>
@@ -196,7 +201,7 @@ else
                                                 {
                                                     <tr @key="pro.ProNumber">
                                                         <td><button type="button" class="delivery-drag-handle" disabled="@(!CanEditOrders || !CanOptimize)" data-drag-order="@pro.ProNumber" data-from-truck="@route.Vehicle" title="Drag delivery to another truck" aria-label="Drag @pro.ProNumber to another truck">⠿</button><button type="button" class="table-stop map-stop-link" style="border-color:@color" title="Show stop on map" @onclick="() => FocusOrder(pro.ProNumber, route.Vehicle)">@pro.StopNumber</button></td>
-                                                        <td><button type="button" class="map-order-link pro-number" title="Show order on map" @onclick="() => FocusOrder(pro.ProNumber, route.Vehicle)">@pro.ProNumber</button></td>
+                                                        <td><button type="button" class="map-order-link pro-number" title="Edit order" @onclick="() => OpenOrderEditor(pro.ProNumber)">@pro.ProNumber</button></td>
                                                         <td><strong>@pro.ShipToName <small>@(pro.WorkType??"Delivery")</small></strong><small>@Address(pro.Address1, pro.City, pro.State, pro.PostalCode)</small></td>
                                                         <td class="appointment-cell"><AppointmentDisplay Appointment="pro.Appointment" /></td>
                                                         <td class="schedule-cell">@ScheduleTime(pro.Arrival)</td>
@@ -206,7 +211,7 @@ else
                                                         <td>@Metric(pro.Cubes)</td>
                                                         <td>@pro.BillType</td>
                                                         <td>@StopTime(pro.AllottedStopSeconds)</td>
-                                                        <td class="order-remove-cell routed-order-actions"><PlanOrderControl SourceJson="@(_sourceJson ?? "{}")" OrderId="@pro.ProNumber" CurrentTruck="@route.Vehicle" Routed="true" Disabled="@(!CanEditOrders || !CanOptimize)" OnApply="ApplyOrderDecision" OnMove="MoveOrder" /></td>
+                                                        <td class="order-remove-cell routed-order-actions"><PlanOrderControl SourceRoot="PlanRoot" Choices="RouteChoices" SourceJson="@(_sourceJson ?? "{}")" OrderId="@pro.ProNumber" CurrentTruck="@route.Vehicle" Routed="true" Disabled="@(!CanEditOrders || !CanOptimize)" OnApply="ApplyOrderDecision" OnMove="MoveOrder" /></td>
                                                         
                                                     </tr>
                                                 }
@@ -215,6 +220,7 @@ else
                                         </div>
                                     }
                                 </div>
+                                }
                             </details>
                         }
                     </div>
@@ -230,7 +236,7 @@ else
                         @if (_result.Summary is { } s)
                         {
                             <div class="summary-table">
-                                <div><span>Trucks used</span><strong>@s.RoutesUsed / @s.VehiclesOffered</strong></div>
+                                <div><span>Routes used</span><strong>@s.RoutesUsed</strong></div>
                                 <div><span>Orders routed</span><strong>@s.Scheduled</strong></div>
                                 <div><span>Left off</span><strong>@LeftOffOrders.Count</strong></div>
                                 <div><span>Removed by planner</span><strong>@LeftOffOrders.Count(o => IsRemoved(o.OrderId))</strong></div>
@@ -240,10 +246,10 @@ else
                                 <div><span>Scheduling conflicts</span><strong>@s.Violations</strong></div>
                             </div>
                             <div class="manifest-table-wrap"><table class="manifest-table">
-                                <thead><tr><th>Truck</th><th>Stops</th><th>Orders</th><th>Miles</th><th>Route time</th><th>Estimated cost</th></tr></thead>
+                                <thead><tr><th>Route / equipment type</th><th>Stops</th><th>Orders</th><th>Miles</th><th>Route time</th><th>Estimated cost</th></tr></thead>
                                 <tbody>@foreach (var route in _result.Routes)
                                 {
-                                    <tr><td>@route.Vehicle</td><td>@route.ManifestStops</td><td>@route.Pros.Count</td><td>@((route.Kilometers / 1.609344).ToString("N1"))</td><td>@Duration(route.EstimatedSeconds)</td><td>@route.Cost.ToString("C2")</td></tr>
+                                    <tr><td>@RouteLabel(route.Vehicle)</td><td>@route.ManifestStops</td><td>@route.Pros.Count</td><td>@((route.Kilometers / 1.609344).ToString("N1"))</td><td>@Duration(route.EstimatedSeconds)</td><td>@route.Cost.ToString("C2")</td></tr>
                                 }</tbody>
                             </table></div>
                         }
@@ -268,7 +274,7 @@ else
                                         var order = row.Order;
                                         <tr @key="order.OrderId">
                                             <td><button type="button" class="table-stop map-stop-link" style="border-color:#dc2626;color:#dc2626" disabled="@(order.Latitude is null || order.Longitude is null)" title="Show left-off stop on map" @onclick="() => FocusOrder(order.OrderId)">@row.Number</button></td>
-                                            <td><strong class="pro-number">@order.OrderId</strong></td>
+                                            <td><button type="button" class="map-order-link pro-number" title="Edit order" @onclick="() => OpenOrderEditor(order.OrderId)">@order.OrderId</button></td>
                                             <td><strong>@order.ShipToName <small>@(order.WorkType??"Delivery")</small></strong><small>@Address(order.Address1, order.City, order.State, order.PostalCode)</small></td>
                                             
                                             
@@ -277,7 +283,7 @@ else
                                             
                                             
                                             <td class="reason-cell">@RoutingDisplayText.Clean(order.Reason)</td>
-                                            <td class="order-remove-cell"><PlanOrderControl SourceJson="@(_sourceJson ?? "{}")" OrderId="@order.OrderId" Disabled="@(!CanEditOrders)" OnApply="ApplyOrderDecision" /></td>
+                                            <td class="order-remove-cell"><PlanOrderControl SourceRoot="PlanRoot" Choices="RouteChoices" SourceJson="@(_sourceJson ?? "{}")" OrderId="@order.OrderId" Disabled="@(!CanEditOrders)" OnApply="ApplyOrderDecision" /></td>
                                         </tr>
                                     }
                                     </tbody>
@@ -305,10 +311,29 @@ else
                         <p class="map-data-warning" role="alert">@RoutingDisplayText.Clean(_roadError)</p>
                         <button class="road-retry" @onclick="() => ChangeMapMode(true)">Retry road routes</button>
                     }
+                    @if (_roadMode)
+                    {
+                        @foreach (var route in _result.Routes.Where(r => _selectedVehicle is null || r.Vehicle == _selectedVehicle))
+                        {
+                            @if (_roadWarnings.TryGetValue(route.Vehicle, out var restrictions))
+                            {
+                                <div class="road-restrictions" role="alert">
+                                    <strong>@RouteLabel(route.Vehicle) · Restricted road access</strong>
+                                    <p>PTV returned this route with restrictions. Confirm access before driving.</p>
+                                    @if (restrictions.Count == 0) { <p>PTV did not provide the restriction locations.</p> }
+                                    else { <p>Restricted sections are marked in red.</p> }
+                                    @foreach (var restriction in restrictions)
+                                    {
+                                        <button class="road-restriction-link" @onclick="() => FocusRestriction(restriction)">@restriction.Description · Show on map</button>
+                                    }
+                                </div>
+                            }
+                        }
+                    }
                     <label for="manifest-filter">Show manifest</label>
                     <select id="manifest-filter" value="@(_selectedVehicle ?? "")" @onchange="ManifestChanged">
                         <option value="">All manifests</option>
-                        @foreach (var route in _result.Routes) { <option value="@route.Vehicle">@route.Vehicle</option> }
+                        @foreach (var route in _result.Routes) { <option value="@route.Vehicle">@RouteLabel(route.Vehicle)</option> }
                     </select>
                     @if (LeftOffOrders.Any(o => o.Latitude is null || o.Longitude is null))
                     {
@@ -324,7 +349,7 @@ else
                             @if (_roadDirections.TryGetValue(route.Vehicle, out var directions))
                             {
                                 <details>
-                                    <summary>@route.Vehicle · @directions.Count directions</summary>
+                                    <summary>@RouteLabel(route.Vehicle) · @directions.Count directions</summary>
                                     @if (directions.Count == 0) { <p>No maneuver instructions were returned for this route.</p> }
                                     <ol>
                                         @foreach (var direction in directions)
@@ -345,7 +370,7 @@ else
                     @for (var i = 0; i < _result.Routes.Count; i++)
                     {
                         var legendRoute = _result.Routes[i];
-                        <button class="legend-route @(_selectedVehicle is not null && _selectedVehicle != legendRoute.Vehicle ? "dimmed" : "")" @onclick="() => SelectManifest(legendRoute.Vehicle)"><i style="background:@RouteColor(i)"></i>@legendRoute.Vehicle</button>
+                        <button class="legend-route @(_selectedVehicle is not null && _selectedVehicle != legendRoute.Vehicle ? "dimmed" : "")" @onclick="() => SelectManifest(legendRoute.Vehicle)"><i style="background:@RouteColor(i)"></i>@RouteLabel(legendRoute.Vehicle)</button>
                     }
                     @if (LeftOffOrders.Any(order => order.Latitude is not null))
                     {
@@ -360,7 +385,7 @@ else
 
     @if (_showTruckSettings && _truckEditJson is not null)
     {
-        <EditPopup Title="Trucks" Busy="IsWorking" OnClose="CloseTruckSettings">
+        <EditPopup Title="Equipment types" Class="equipment-types-dialog" Busy="IsWorking" OnClose="CloseTruckSettings">
             <PlanTruckSetup SourceJson="@_truckEditJson" OnApply="json=>_truckEditJson=json" />
             <div class="popup-actions">
                 <button class="primary-button" disabled="@(IsWorking)" @onclick="SaveTruckSettings">@(_result is null ? "Optimize" : "Save")</button>
@@ -375,12 +400,27 @@ else
             <button class="outline-button" disabled="@_appointmentEditing" @onclick="()=>_showAppointments=false">Done</button>
         </EditPopup>
     }
+    @if (_editingOrder is {} editingOrder)
+    {
+        @if (_localOrderEditor)
+        {
+            <TmsOrders EditPro="@editingOrder" EditorOnly="true" OnClose="CloseOrderEditor" @key="editingOrder" />
+        }
+        else
+        {
+            <NovaRecords Kind="orders" EditId="@_editingNativeOrder" EditPro="@editingOrder" EditorOnly="true" OnClose="CloseOrderEditor" @key="editingOrder" />
+        }
+    }
 </section>
 
 @code {
     private bool _appointmentEditing, _showAppointments, _showTruckSettings;
     private string? _truckEditJson;
     private bool CanEditSettings => !IsWorking && !_workspaceFinished && !_planCancelled && !_appointmentEditing;
+    private JsonObject? _planRoot,_choiceRoot;private string? _planRootJson;private OptimizationResultDto? _choiceResult;private IReadOnlyDictionary<string,string>? _routeChoices;
+    private JsonObject PlanRoot {get{if(_planRoot is null||_planRootJson!=_sourceJson){_planRootJson=_sourceJson;_planRoot=RoutingInput.Parse(_sourceJson??"{}");}return _planRoot;}}
+    private IReadOnlyDictionary<string,string> RouteChoices {get{var root=PlanRoot;if(_routeChoices is null||!ReferenceEquals(root,_choiceRoot)||!ReferenceEquals(_result,_choiceResult)){_choiceRoot=root;_choiceResult=_result;_routeChoices=TypeFleetPlanning.RouteChoices(root,_result?.Routes.Select(r=>r.Vehicle)??[]);}return _routeChoices;}}
+    private string RouteLabel(string id) => TypeFleetPlanning.Label(PlanRoot, id);
     private void OpenTruckSettings() { _truckEditJson = _sourceJson; _showTruckSettings = true; }
     private void CloseTruckSettings() { _showTruckSettings = false; _truckEditJson = null; }
     private async Task SaveTruckSettings()
@@ -409,6 +449,7 @@ else
     private CancellationTokenSource? _roadCts;
     private readonly HashSet<string> _loadedRoads = [];
     private readonly Dictionary<string, List<RoadDirectionDto>> _roadDirections = [];
+    private readonly Dictionary<string, List<RoadRestrictionDto>> _roadWarnings = [];
 
     private void ApplyAppointments(string json) { SetInput(json, _sourceName, preserveResult: true); _setupMessage = "Appointments updated. Optimize routes to calculate the schedule."; }
     private string _busyLabel = "Preparing route calculation…";
@@ -441,7 +482,16 @@ else
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!MapOnly) await JS.InvokeVoidAsync("auroraMapPopout.publish", new MapSnapshot(_result, _sourceJson));
+        if (!MapOnly && (!_mapPublished || !ReferenceEquals(_publishedResult, _result) || _publishedSourceJson != _sourceJson))
+        {
+            // Selecting a manifest or tab does not change the map's underlying plan.
+            // Avoid serializing the entire request/result on every interaction.
+            var snapshot = new MapSnapshot(_result, _sourceJson);
+            await JS.InvokeVoidAsync("auroraMapPopout.publish", snapshot);
+            _publishedResult = snapshot.Result;
+            _publishedSourceJson = snapshot.SourceJson;
+            _mapPublished = true;
+        }
         if (firstRender && MapOnly)
         {
             _mapReference=DotNetObjectReference.Create(this);
@@ -486,6 +536,7 @@ else
             _roadError = null;
             _loadedRoads.Clear();
             _roadDirections.Clear();
+            _roadWarnings.Clear();
             var payload = new
             {
                 routes = _result.Routes.Select((route, index) => new
@@ -613,9 +664,10 @@ else
                 cts.Token.ThrowIfCancellationRequested();
                 if (!ReferenceEquals(result, _result)) return;
                 if (road is null || road.Points.Count < 2) throw new InvalidOperationException("No road route was returned.");
-                await JS.InvokeVoidAsync("routeMap.setRoadRoute", route.Vehicle, road.Points);
+                await JS.InvokeVoidAsync("routeMap.setRoadRoute", route.Vehicle, road.Points, road.Restrictions);
                 _loadedRoads.Add(route.Vehicle);
                 _roadDirections[route.Vehicle] = road.Directions;
+                if (road.Violated || road.Restrictions.Count > 0) _roadWarnings[route.Vehicle] = road.Restrictions;
                 await JS.InvokeVoidAsync("routeMap.setMode", true);
             }
         }
@@ -631,6 +683,7 @@ else
         }
     }
     private Task FocusDirection(RoadDirectionDto direction) => JS.InvokeVoidAsync("routeMap.focus", direction.Latitude, direction.Longitude).AsTask();
+    private Task FocusRestriction(RoadRestrictionDto restriction) => JS.InvokeVoidAsync("routeMap.focus", restriction.Latitude, restriction.Longitude).AsTask();
     private RouteSummaryDto? PreviousRoute(string vehicle) => _comparison?.Routes.FirstOrDefault(r => r.Vehicle == vehicle);
     private static string ScheduleTime(DateTimeOffset? value) => value?.ToString("MM/dd h:mm tt", CultureInfo.InvariantCulture) ?? "Not provided";
     private static string AppointmentCsv(AppointmentInfoDto? value) => value is null ? "" : string.Join(" | ", value.Windows.Select(w => $"{w.EarliestStart:yyyy-MM-dd HH:mm:ss} / {w.LatestStart:yyyy-MM-dd HH:mm:ss}" + (w.LatestEnd is null ? "" : $"; finish by {w.LatestEnd:yyyy-MM-dd HH:mm:ss}")));

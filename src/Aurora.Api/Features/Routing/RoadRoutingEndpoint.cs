@@ -21,6 +21,8 @@ public static class RoadRoutingEndpoint
         http.DefaultRequestHeaders.Add("ApiKey", settings.Value.ApiKey);
         var points = new List<RoadPointDto>();
         var directions = new List<RoadDirectionDto>();
+        var restrictions = new List<RoadRestrictionDto>();
+        var hasViolations = false;
         try
         {
             // Overlapping chunks preserve the manifest order and keep URLs bounded.
@@ -29,23 +31,33 @@ public static class RoadRoutingEndpoint
                 var query = string.Join("&", request.Points.Skip(start).Take(20).Select(p =>
                     "waypoints=" + Uri.EscapeDataString(p.Latitude.ToString(CultureInfo.InvariantCulture) + "," + p.Longitude.ToString(CultureInfo.InvariantCulture) + ";includeLastMeters")));
                 using var response = await http.GetAsync("https://api.myptv.com/routing/v1/routes?" + query +
-                    "&results=POLYLINE,MANEUVER_EVENTS&options[language]=en&options[trafficMode]=AVERAGE&profile=" + Uri.EscapeDataString(request.Profile), ct);
+                    "&results=POLYLINE,MANEUVER_EVENTS,VIOLATION_EVENTS_POLYLINE&options[polylineFormat]=GEO_JSON&options[language]=en&options[trafficMode]=AVERAGE&profile=" + Uri.EscapeDataString(request.Profile), ct);
                 if (!response.IsSuccessStatusCode)
                     return Results.Json(new ApiErrorDto("PTV could not load road directions. Check Routing API access and the vehicle profile, then retry."), statusCode: 502);
                 using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
-                if (body.RootElement.TryGetProperty("violated", out var violated) && violated.GetBoolean())
-                    return Results.Json(new ApiErrorDto("PTV reported road-access restrictions. The optimized plan is retained; bird’s-eye view remains available.", [$"Profile: {request.Profile}. Route points {start + 1}–{Math.Min(start + 20, request.Points.Count)} include a restricted road connection. Review delivery/depot coordinates and the vehicle profile before using road directions."]), statusCode: 422);
-                using var geometry = JsonDocument.Parse(body.RootElement.GetProperty("polyline").GetString()!);
-                foreach (var pair in geometry.RootElement.GetProperty("coordinates").EnumerateArray())
-                    points.Add(new RoadPointDto(pair[1].GetDouble(), pair[0].GetDouble()));
+                hasViolations |= body.RootElement.TryGetProperty("violated", out var violated) && violated.GetBoolean();
+                points.AddRange(ReadPolyline(body.RootElement.GetProperty("polyline")));
                 if (body.RootElement.TryGetProperty("events", out var events))
                     foreach (var item in events.EnumerateArray())
+                    {
                         if (item.TryGetProperty("maneuver", out var maneuver))
                             directions.Add(new RoadDirectionDto(maneuver.GetProperty("description").GetString() ?? "Continue",
                                 item.GetProperty("latitude").GetDouble(), item.GetProperty("longitude").GetDouble()));
+                        if (item.TryGetProperty("violation", out var violation))
+                        {
+                            hasViolations = true;
+                            // ENTER contains the segment; EXIT repeats its restriction.
+                            if (violation.TryGetProperty("accessType", out var access) && access.GetString() == "EXIT") continue;
+                            var restriction = new RoadRestrictionDto(RestrictionDescription(violation),
+                                item.GetProperty("latitude").GetDouble(), item.GetProperty("longitude").GetDouble(),
+                                violation.TryGetProperty("polyline", out var segment) ? ReadPolyline(segment) : []);
+                            if (!restrictions.Any(r => r.Description == restriction.Description && r.Latitude == restriction.Latitude && r.Longitude == restriction.Longitude))
+                                restrictions.Add(restriction);
+                        }
+                    }
             }
             if (points.Count < 2) throw new JsonException();
-            return Results.Ok(new RoadRouteDto(points, directions));
+            return Results.Ok(new RoadRouteDto(points, directions) { Violated = hasViolations, Restrictions = restrictions });
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -56,4 +68,26 @@ public static class RoadRoutingEndpoint
             return Results.Json(new ApiErrorDto("Road directions are unavailable. Please retry."), statusCode: 502);
         }
     }
+
+    private static List<RoadPointDto> ReadPolyline(JsonElement value)
+    {
+        using var geometry = JsonDocument.Parse(value.GetString()!);
+        return geometry.RootElement.GetProperty("coordinates").EnumerateArray()
+            .Select(pair => new RoadPointDto(pair[1].GetDouble(), pair[0].GetDouble())).ToList();
+    }
+
+    private static string RestrictionDescription(JsonElement violation) => violation.GetProperty("type").GetString() switch
+    {
+        "PROHIBITED" => "Road access prohibited for this vehicle",
+        "DELIVERY_ONLY" => "Road restricted to delivery vehicles",
+        "URBAN" => "Urban road access restricted",
+        "RESIDENTS_ONLY" => "Road restricted to residents",
+        "RESTRICTED_ACCESS" => "Restricted access, such as a gate or bollard",
+        "VEHICLE_PROPERTY" => "Vehicle restriction" + (violation.TryGetProperty("violatedVehicleProperties", out var properties)
+            ? ": " + string.Join(", ", properties.EnumerateArray().Select(p => p.GetProperty("property").GetString()?.Replace('_', ' ').ToLowerInvariant())) : " for this routing profile"),
+        "COMBINED_TRANSPORT" => "Ferry or rail connection prohibited for this vehicle",
+        "SCHEDULE" => "Route schedule restriction",
+        "BLOCKED_ROAD_BY_INTERSECTION" => "Road blocked by the routing settings",
+        _ => "Road restriction reported by PTV"
+    };
 }

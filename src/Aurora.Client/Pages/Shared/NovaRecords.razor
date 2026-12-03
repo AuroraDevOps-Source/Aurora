@@ -1,8 +1,10 @@
 @inject HttpClient Http
 @inject NavigationManager Navigation
+@{
+RenderFragment recordContent = @<text>
 @if(_error is not null){<p class="alert" role="alert"><RecordErrorMessage Message="@_error" Link="@_errorLink" /></p>}
 @if(_message is not null){<p role="status">@_message</p>}
-@if(_record is null)
+@if(_record is null && !EditorOnly)
 {
     <section class="planning-card @(Kind=="orders"?"nova-orders-list":null)">
         <div class="tms-filters"><label class="field">@(Kind=="fleet"?"Find vehicle":"Find order")<input @bind="_search" @bind:event="oninput" placeholder="@(Kind=="fleet"?"Unit, terminal, make":"PRO, order ID, BOL, customer, city")" @onkeydown="SearchKey" /></label>
@@ -35,12 +37,12 @@
         <div class="tms-selection"><span>Page @(_page+1) · @_rows.Length records</span><button class="outline-button" disabled="@(_busy || _page==0)" @onclick="Previous">Previous</button><button class="outline-button" disabled="@(_busy || !_hasMore)" @onclick="Next">Next</button></div>
     </section>
 }
-else
+else if (_record is not null)
 {
     <section class="planning-card nova-record">
         <div class="tms-selection"><h2>@_record.Title</h2>
             @if (!_new && Kind=="fleet") { <DeleteRecordButton @key="_record.Id" RecordType="truck" ButtonText="Delete" Name="@_record.Parts[0].Fields[0].Value" Disabled="@_busy" OnDelete="Delete" /> }
-            <button class="outline-button" disabled="@_busy" @onclick="Cancel">Cancel</button><button class="primary-button" disabled="@_busy" @onclick="Save">@(_busy?"Saving…":"Save")</button>
+            <button class="outline-button" disabled="@_busy" @onclick="CancelEdit">Cancel</button><button class="primary-button" disabled="@_busy" @onclick="Save">@(_busy?"Saving…":"Save")</button>
         </div>
         <div class="record-groups @(Kind=="fleet"?"fleet-groups":null)">
         @foreach(var part in _record.Parts)
@@ -51,9 +53,10 @@ else
             @if(Kind=="fleet" && group.Title=="Capacity")
             {
                 <div class="equipment-type-selector">
-                <label class="field">Apply equipment defaults
+                <label class="field">Equipment type
                     <select value="@(_equipmentTypeDetails?.Code??"")" @onchange="SelectEquipmentType">
-                        <option value="" disabled>Select a profile…</option>
+                        <option value="" disabled>Select an equipment type…</option>
+                        @if(_equipmentTypeDetails is {} savedType && !_equipmentTypes.Any(t=>t.Code==savedType.Code)){<option value="@savedType.Code" disabled>@savedType.Code — @savedType.Description (deleted type)</option>}
                         @foreach(var type in _equipmentTypes){<option value="@type.Code">@type.Code — @type.Description</option>}
                     </select>
                 </label>
@@ -119,15 +122,6 @@ else
                 </div>
             }
             </div></fieldset>
-        @if(Kind=="fleet" && group.Title=="Capacity")
-        {
-            <fieldset disabled="@_busy" class="record-section record-section-half"><legend>Routing</legend><div class="record-fields">
-                <label class="field">Routing profile<select @bind="_equipmentProfile" disabled="@(!_equipmentProfileLoaded)">
-                    @foreach(var profile in EquipmentRoutingProfiles.Choices){<option value="@profile.Key">@profile.Value</option>}
-                </select></label>
-                <EquipmentDriverSelect @bind-Value="_defaultDriverId" Terminal="@(_values["header"].GetValueOrDefault("EH_DOMICILE") ?? "")" />
-            </div></fieldset>
-        }
           }
         }
         </div>
@@ -170,6 +164,14 @@ else
     </EditPopup>
 }
 @if(_bulkOrderIds.Length>0){<BulkConsigneePopup OrderIds="_bulkOrderIds" OnClose="CloseBulkConsignee" />}
+@if(EditorOnly && _record is null && _error is null){<p role="status">Loading order…</p>}
+</text>;
+@if (EditorOnly)
+{
+    <EditPopup Title="Edit order" Busy="_busy" OnClose="CancelEdit" Class="order-dialog">@recordContent</EditPopup>
+}
+else { @recordContent }
+}
 @code {
     [Parameter] public string Kind {get;set;}="orders";
     string? _loadedKind,_error,_message;
@@ -180,6 +182,8 @@ else
     int _page;
     [Parameter] public string? EditId {get;set;}
     [Parameter] public string? EditPro {get;set;}
+    [Parameter] public bool EditorOnly {get;set;}
+    [Parameter] public EventCallback OnClose {get;set;}
     RecordErrorLink? _errorLink;
     bool _busy,_hasMore,_new;
     NovaRecordSummary[] _rows=[];
@@ -187,7 +191,7 @@ else
     Dictionary<string,Dictionary<string,string?>> _values=[];
     HashSet<string> _coordinateParts=[];
     string BaseUrl=>$"api/v1/aurora/firebird/records/{Kind}";
-    protected override async Task OnParametersSetAsync(){if(_loadedKind==Kind)return;_loadedKind=Kind;_record=null;_search=_terminal="";_status=Kind=="orders"?"ready":"";ClearOrderSelection();_page=0;await Run(async()=>{using var r=await Http.GetAsync("api/v1/aurora/firebird/record-options");await Check(r);_options=(await r.Content.ReadFromJsonAsync<NovaRecordOptions>())!;});await Load();if(Kind=="orders" && long.TryParse(EditId,out var editId))await Open(editId);else if(Kind=="orders" && !string.IsNullOrWhiteSpace(EditPro)){long? resolved=null;await Run(async()=>{using var r=await Http.GetAsync($"api/v1/aurora/firebird/orders/resolve-pro?pro={Uri.EscapeDataString(EditPro)}");await Check(r);resolved=await r.Content.ReadFromJsonAsync<long>();});if(resolved is {} id)await Open(id);}}
+    protected override async Task OnParametersSetAsync(){if(_loadedKind==Kind)return;_loadedKind=Kind;_record=null;_search=_terminal="";_status=Kind=="orders"?"ready":"";ClearOrderSelection();_page=0;await Run(async()=>{using var r=await Http.GetAsync("api/v1/aurora/firebird/record-options");await Check(r);_options=(await r.Content.ReadFromJsonAsync<NovaRecordOptions>())!;});if(!EditorOnly)await Load();if(Kind=="orders" && long.TryParse(EditId,out var editId))await Open(editId);else if(Kind=="orders" && !string.IsNullOrWhiteSpace(EditPro)){long? resolved=null;await Run(async()=>{using var r=await Http.GetAsync($"api/v1/aurora/firebird/orders/resolve-pro?pro={Uri.EscapeDataString(EditPro)}");await Check(r);resolved=await r.Content.ReadFromJsonAsync<long>();});if(resolved is {} id)await Open(id);}}
     static string InputType(NovaField f)=>f.Kind switch {"datetime-local"=>"datetime-local","number" or "integer" or "dimension" or "latitude" or "longitude"=>"number",_=>"text"};
     private sealed record FieldGroup(string Title,string Css,NovaField[] Fields);
     private IEnumerable<FieldGroup> FieldGroups(NovaRecordPart part)
@@ -265,6 +269,7 @@ else
     async Task Open(long id)=>await Run(async()=>{using var r=await Http.GetAsync($"{BaseUrl}/{id}");await Check(r);_record=(await r.Content.ReadFromJsonAsync<NovaRecordDocument>())!;_new=false;SetValues();await LoadOrderRouting();await LoadEquipmentProfile();});
     async Task New()=>await Run(async()=>{using var r=await Http.GetAsync($"{BaseUrl}/new");await Check(r);_record=(await r.Content.ReadFromJsonAsync<NovaRecordDocument>())!;_new=true;SetValues();_equipmentProfile="USA_5_DELIVERY";_equipmentProfileRevision=0;_equipmentProfileLoaded=true;await LoadOrderRouting();await LoadEquipmentProfile();});
     void Cancel(){_record=null;_new=false;_values=[];_error=_message=null;}
+    async Task CancelEdit(){if(_busy)return;Cancel();if(EditorOnly)await OnClose.InvokeAsync();}
     async Task Delete()=>await Run(async()=>{using var r=await Http.DeleteAsync($"{BaseUrl}/{_record!.Id}?revision={Uri.EscapeDataString(_record.Revision)}");await Check(r);Cancel();await LoadRows();if(_rows.Length==0 && _page>0){_page--;await LoadRows();}_message="Truck deleted.";});
     async Task Save()=>await Run(async()=>{
         if(Kind=="orders" && !_routingLoaded)throw new FormatException("Reload this order before saving; routing settings could not be loaded.");
@@ -300,7 +305,12 @@ else
             }
             _orderRouting=(await routing.Content.ReadFromJsonAsync<NovaOrderRouting>())!;
         }
-        Cancel();_message=saved.LocationWarnings.Length>0?string.Join(" ",saved.LocationWarnings):"Saved.";await LoadRows();
+        if(EditorOnly)
+        {
+            if(saved.LocationWarnings.Length>0)_message=string.Join(" ",saved.LocationWarnings);
+            else await OnClose.InvokeAsync();
+        }
+        else {Cancel();_message=saved.LocationWarnings.Length>0?string.Join(" ",saved.LocationWarnings):"Saved.";await LoadRows();}
     });
     async Task Run(Func<Task> action){if(_busy)return;_busy=true;_error=_message=null;_errorLink=null;try{await action();}catch(Exception ex){_error=ex.Message;_errorLink=(ex as RecordErrorException)?.Link;}finally{_busy=false;}}
     static Task Check(HttpResponseMessage r)=>ApiResponse.Check(r);

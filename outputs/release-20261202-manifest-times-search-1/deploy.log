@@ -1,0 +1,11 @@
+sha256:da7f486e7aec7dcf29ab8ca8dfe10ffed9ca1ebdcfaa66418d1269f8df1da9dd
+sha256:f154eccf700b3a3077cfded4753dda7fab7833a5a0f303a1848b630f5076f164
+ Container aurora-auth-web Recreate 
+DEPLOYED 20261202-manifest-times-search-1; 11 API/public artifact hashes and readiness passed; configuration and other services unchanged; no migrations or data writes. Backup: /opt/aurora-auth/backups/20261202-manifest-times-search-1
+ Container aurora-auth-api Recreate 
+ Container aurora-auth-web Recreated 
+ Container aurora-auth-api Recreated 
+ Container aurora-auth-web Starting 
+ Container aurora-auth-api Starting 
+ Container aurora-auth-web Started 
+ Container aurora-auth-api Started 

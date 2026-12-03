@@ -41,6 +41,13 @@ try
         "CREATE TABLE OPS_MANIFEST_STOPS(OSM_STOP_ID BIGINT,OSM_SEQUENCE INTEGER,OSM_PKUP_DELV_ID BIGINT UNIQUE)",
         "CREATE TABLE OPS_HISTORY(OPH_TIME TIMESTAMP,OPH_STATUS_TIME TIMESTAMP,OPH_INITIALS VARCHAR(8),OPH_PRIOR_STATUS BIGINT,OPH_STATUS BIGINT,OPH_ORDER_ID BIGINT,OPH_STOP_ID BIGINT,OPH_REASON VARCHAR(80),OPH_SEQUENCE INTEGER)",
         "CREATE SEQUENCE ORDER_GEN START WITH 10000","CREATE SEQUENCE OPS_STOP_GEN START WITH 20000"})await db.ExecuteAsync(ddl);
+    await db.ExecuteAsync("ALTER TABLE OPS_HEADER ADD PB_STATUS_LOCATION VARCHAR(12)");
+    await db.ExecuteAsync("ALTER TABLE OPS_HEADER ADD PB_STATUS_LOC_TYPE CHAR(1)");
+    await db.ExecuteAsync("ALTER TABLE OPS_HEADER ADD PB_BILL_ID VARCHAR(12)");
+    await db.ExecuteAsync("ALTER TABLE OPS_STOP_REC ADD OPS_TO_AGENT_TIME TIMESTAMP");
+    await db.ExecuteAsync("ALTER TABLE OPS_STOP_REC ADD OPS_DELIVERY_TERMINAL VARCHAR(12)");
+    await db.ExecuteAsync("ALTER TABLE OPS_STOP_REC ADD OPS_LOC_TYPE CHAR(1)");
+    await db.ExecuteAsync("ALTER TABLE OPS_STOP_REC ADD OPS_LOCATION VARCHAR(12)");
     await db.ExecuteAsync("INSERT INTO CT_STAT VALUES(1,'UNAS','Unassigned')");
     await db.ExecuteAsync("INSERT INTO CT_STAT VALUES(2,'ASG','Assigned')");
     await db.ExecuteAsync("INSERT INTO CT_STAT VALUES(3,'DPCH','Dispatched')");
@@ -157,9 +164,9 @@ try
         async Task<FirebirdRoutingSource.SourceOrder> ConsolidationOrder(long id,string customer="STORE",string address="1 Main St",decimal weight=100,decimal cubes=10)
         {
             await Order(id);
-            await db.ExecuteAsync("UPDATE OPS_HEADER SET PBTWEIGH=@weight,PB_TTL_CUBE=@cubes WHERE PB_ID=@id",new{id,weight,cubes});
+            await db.ExecuteAsync("UPDATE OPS_HEADER SET PBTWEIGH=@weight,PB_TTL_CUBE=@cubes,PB_BILL_ID='BILL' WHERE PB_ID=@id",new{id,weight,cubes});
             await db.ExecuteAsync("UPDATE OPS_STOP_REC SET OPS_ACCTID=@customer,OPS_ADDR1=@address,OPS_CITY='Boston',OPS_STATE='MA',OPS_ZIP='02101' WHERE OPS_ORDER_ID=@id",new{id,customer,address});
-            return new(){NativeId=id,StatusId=110,Pro=id,StopId=id*10,StopKind="D",CustomerCode=customer,Address=address,City="Boston",State="MA",PostalCode="02101",Terminal="101",Weight=weight,Cube=cubes,Pieces=1,Policy=policy};
+            return new(){NativeId=id,StatusId=110,Pro=id,StopId=id*10,StopKind="D",BillToCode="BILL",CustomerCode=customer,Address=address,City="Boston",State="MA",PostalCode="02101",Terminal="101",Weight=weight,Cube=cubes,Pieces=1,Policy=policy};
         }
         async Task<string[]> Accumulate(params FirebirdRoutingSource.SourceOrder[] selected)
         {
@@ -239,6 +246,11 @@ try
     }
     Check((await Export(newPlan,[drivenRoute]))["FREE"]==created["FREE"],"driver export retry is idempotent");
     Check(created["FREE"]>=10000&&await db.ExecuteScalarAsync<long>("SELECT OPS_MANIFEST_NUMBER FROM OPS_STOP_REC WHERE OPS_STOP_ID=180")==created["FREE"],"creates new manifest when no compatible manifest was included");
+    if(Environment.GetEnvironmentVariable("REPLAN_CHECK_PG") is not null)
+    {
+        await using var sql=await pg.OpenConnectionAsync();
+        await TypeFleetChecks.Run(db,sql,source,tenant.TenantId,Check);
+    }
     Console.WriteLine($"{checks} manifest replanning checks passed.");
 }
 finally{FbConnection.DropDatabase(cs);}

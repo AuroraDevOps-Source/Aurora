@@ -18,7 +18,22 @@ public sealed partial class FirebirdRoutingSource
             SELECT order_id AS OrderId, receiving_terminal AS ReceivingTerminal, revision
             FROM aurora_order_routing WHERE tenant_id=@TenantId AND source_key=@SourceKey AND order_id=ANY(@ids)
             """, new { tenant.TenantId, Options.SourceKey, ids }, cancellationToken: ct));
-        return rows.ToDictionary(r => r.OrderId);
+        var result=rows.ToDictionary(r => r.OrderId);
+        if(ids.Length==0)return result;
+        await using var native=await Open(ct);
+        var stops=(await native.QueryAsync<SourceOrder>(new CommandDefinition($"""
+            SELECT h.PB_ID AS NativeId,{NativeRoutingSql.Terminal()} AS Terminal,TRIM(s.OPS_DELIVERY_TERMINAL) AS DestinationTerminal
+            FROM OPS_HEADER h JOIN OPS_STOP_REC s ON s.OPS_ORDER_ID=h.PB_ID WHERE h.PB_ID IN @ids AND s.OPS_TYPE='D'
+            """,new{ids},cancellationToken:ct))).ToArray();
+        var lanes=await native.QueryAsync<NovaTerminalLane>(new CommandDefinition("SELECT TRIM(TS_ORIGLOC) AS Origin,TRIM(TS_DESTLOC) AS Destination,TRIM(TS_VIA1) AS Via1,TRIM(TS_VIA2) AS Via2 FROM TERMINALSERVICE",cancellationToken:ct));
+        foreach(var group in stops.GroupBy(s=>s.NativeId).Where(g=>g.Count()==1))
+        {
+            var stop=group.Single();var saved=result.GetValueOrDefault(stop.NativeId);
+            if(saved?.ReceivingTerminal is not null && !saved.ReceivingTerminal.Equals(stop.Terminal,StringComparison.OrdinalIgnoreCase))continue;
+            try{result[stop.NativeId]=new(stop.NativeId,NovaTerminalLeg.Next(stop.Terminal,stop.DestinationTerminal,lanes),saved?.Revision??0);}
+            catch(FormatException){ /* Refresh reports invalid routes and excludes them from planning. */ }
+        }
+        return result;
     }
 
     public async Task<NovaOrderRouting> ReadOrderRouting(long id, CancellationToken ct)

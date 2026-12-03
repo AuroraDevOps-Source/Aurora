@@ -197,8 +197,10 @@ public sealed partial class FirebirdRoutingSource
                 ? members.Any(m=>!m.Completed) ? "Record each pickup/delivery or reconcile unfinished freight in Nova before closing." : null
                 : execution.LastOrDefault()?.Delivered is null ? "Record receipt at the destination terminal in Nova before closing." : null;
         var canEdit = h.Cancelled is null && (code is "UNAS" or "ASG" || h.StatusId is null or 0) && dispatchTime is null && started == 0;
-        var planned = PlannedDispatchTruck(h.Reference, equipment.Where(e => e.Kind == "TRK").Select(e => (e.Id, e.Name)), tenant.TenantId);
-        if (h.Reference.StartsWith("aurora:", StringComparison.Ordinal) && planned is null)
+        var requiredType=ManifestNotes.EquipmentRequirement(h.Notes);
+        var actualTypes=requiredType is null?new Dictionary<string,EquipmentTypeDto>():(await ReadFleet(db,tx,ct)).Types.ToDictionary(t=>t.Code);
+        var planned = requiredType is null?PlannedDispatchTruck(h.Reference, equipment.Where(e => e.Kind == "TRK").Select(e => (e.Id, e.Name)), tenant.TenantId):null;
+        if (h.Reference.StartsWith("aurora:", StringComparison.Ordinal) && planned is null && requiredType is null)
             issues.Add("The truck from the accepted optimization plan is no longer available. Review the plan before dispatching.");
         var peak=PickupCapacity.Peak(members.OrderBy(m=>m.RouteSequence).ThenBy(m=>m.Sequence).Select(m=>(m.StopKind=="P",m.Weight??0,m.Cubes??0)));
         NovaDispatchOption Option(DispatchEquipment e)
@@ -209,6 +211,8 @@ public sealed partial class FirebirdRoutingSource
             if (e.Kind == "TRK" && !string.Equals(e.Terminal, h.Terminal, StringComparison.OrdinalIgnoreCase)) unavailable ??= "This truck belongs to another terminal.";
             if (e.Kind == "TRK" && (!(e.Weight > 0) || !(e.Cubes > 0))) unavailable ??= "Enter weight and cubic capacity in Fleet Management.";
             if (e.Kind == "TRK" && (Math.Max(peak.Weight,(double)(consolidationLoad?.Weight??0)) > e.Weight || Math.Max(peak.Cubes,(double)(consolidationLoad?.Cubes??0)) > e.Cubes)) unavailable ??= "The manifest exceeds this truck's capacity.";
+            if(e.Kind=="TRK" && requiredType is not null)
+                unavailable??=actualTypes.TryGetValue($"NOVA-{e.Id}",out var actual)?TypeFleetPlanning.Incompatible(requiredType,actual):"Set this unit's equipment type in Fleet Management.";
             var name=e.Name;
             if(e.Kind=="DRV")
             {
@@ -231,6 +235,7 @@ public sealed partial class FirebirdRoutingSource
             equipment.Where(e => e.Kind == "DRV").Select(Option).ToArray(), equipment.Where(e => e.Kind == "TRK").Select(Option).ToArray(), issues.ToArray())
         {
             PlannedDriverId=h.PlannedDriver,
+            RequiredEquipmentType=requiredType,
             Consolidation=consolidationLoad,
             StatusCode=code, TimeZone=Options.TimeZoneId,
             OptimizationLocked=ManifestNotes.OptimizationLocked(h.Notes),
@@ -243,7 +248,7 @@ public sealed partial class FirebirdRoutingSource
             CloseIssue=closeIssue,
             History=(await db.QueryAsync<NovaManifestHistory>(new CommandDefinition("""
                 SELECT h.OPH_TIME AS RecordedAt,h.OPH_STATUS_TIME AS OccurredAt,COALESCE(TRIM(h.OPH_INITIALS),'') AS Operator,
-                    COALESCE(TRIM(prior.CTS_DESC),'—') AS PreviousStatus,COALESCE(TRIM(next.CTS_DESC),'Unknown') AS Status
+                    COALESCE(TRIM(prior.CTS_DESC),'') AS PreviousStatus,COALESCE(TRIM(next.CTS_DESC),'Unknown') AS Status
                 FROM OPS_HISTORY h LEFT JOIN CT_STAT prior ON prior.CTS_ID=h.OPH_PRIOR_STATUS
                 LEFT JOIN CT_STAT next ON next.CTS_ID=h.OPH_STATUS
                 WHERE h.OPH_ORDER_ID=@id AND COALESCE(h.OPH_STOP_ID,0)=0

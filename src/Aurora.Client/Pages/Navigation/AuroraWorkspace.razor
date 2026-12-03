@@ -8,8 +8,12 @@
  <main class="tms-main"><header class="planner-header"><h1>@Title</h1></header>
  @if(WorkspaceView=="route-optimization"){<p role="status">Opening Orders...</p>}
  else if(_modeError is not null){<p class="alert" role="alert">@_modeError</p>}
- else if(_local is null){<p role="status">Loading workspace…</p>}
+ else if(_local is null){<p role="status">Loading workspaceâ€¦</p>}
  else if(WorkspaceView=="dispatch"){<DailyDispatch Local="@(_local==true)" />}
+ else if(WorkspaceView=="equipment-types"){
+     @if(_local==true){<EquipmentCatalog IsOpen="true" Inline="true" />}
+     else{<EquipmentTypeCatalog />}
+ }
  else if(_local==true && WorkspaceView=="fleet"){<FleetManagement />}
  else if(_local==true && WorkspaceView=="orders"){<TmsOrders EditPro="@EditPro" @key="EditorKey" />}
  else if(_local==true && WorkspaceView=="manifests"){<TmsManifests />}
@@ -36,5 +40,5 @@
  bool? _local;string? _modeError;
  protected override async Task OnInitializedAsync(){try{_local=(await Http.GetFromJsonAsync<WorkspaceMode>("api/v1/synchronization/mode"))!.Local;}catch(Exception ex) when(ex is HttpRequestException or TaskCanceledException){_modeError="The workspace could not be loaded. Refresh to retry.";}}
  protected override void OnParametersSet(){if(WorkspaceView=="route-optimization")Navigation.NavigateTo("/aurora/orders",replace:true);}
- string Title=>WorkspaceView=="dispatch"?"Daily dispatch":WorkspaceView=="synchronization"?"Synchronization":WorkspaceView=="fleet"?"Fleet Management":WorkspaceView=="drivers"?"Drivers":WorkspaceView=="manifests"?"Manifests":WorkspaceView=="terminals"?"Terminals":WorkspaceView=="customers"?"Customers":WorkspaceView=="users"?"Users":WorkspaceView=="applog"?"Application Log":WorkspaceView is "ship-status" or "configuration"?"Ship Status":WorkspaceView=="reset"?"Reset":"Orders";
+ string Title=>WorkspaceView=="dispatch"?"Daily dispatch":WorkspaceView=="synchronization"?"Synchronization":WorkspaceView=="fleet"?"Fleet Management":WorkspaceView=="equipment-types"?"Equipment Types":WorkspaceView=="drivers"?"Drivers":WorkspaceView=="manifests"?"Manifests":WorkspaceView=="terminals"?"Terminals":WorkspaceView=="customers"?"Customers":WorkspaceView=="users"?"Users":WorkspaceView=="applog"?"Application Log":WorkspaceView is "ship-status" or "configuration"?"Ship Status":WorkspaceView=="reset"?"Reset":"Orders";
 }

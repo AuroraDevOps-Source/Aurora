@@ -18,6 +18,8 @@ public sealed partial class FirebirdRoutingSource
     public async Task RejectConsolidationOrders(string json,CancellationToken ct)
     {
         var root=RoutingInput.Parse(json);
+        // A consolidation customer still travels between terminals as linehaul.
+        if(RoutingInput.Text(root["reporting"]?["lineHaulTo"]) is not null)return;
         var ids=RoutingInput.Items(root["orders"]?["deliveries"]).Select(o=>RoutingInput.Text(o["id"])!).Select(id=>root["reporting"]?["orders"]?[id]?["nativeOrderId"]?.GetValue<long>()).Where(id=>id is not null).Select(id=>id!.Value).ToArray();
         if(ids.Length==0)return;
         await using var pg=await factory.OpenConnectionAsync(ct);

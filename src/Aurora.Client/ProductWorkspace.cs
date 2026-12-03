@@ -39,12 +39,12 @@ public static class ProductWorkspace
 
     public static string? LandingRoute(TenantNavigationSettings settings, IReadOnlyList<ProductDto> products)
     {
-        if (products.Any(p => p.Code == Aurora && p.HasAccess))
+        if (products.Any(p => p.Code == Aurora))
         {
             if (settings.Optimization) return RouteFor(Aurora);
             if (settings.DataEntry) return "/data-entry";
         }
-        var product = products.FirstOrDefault(p => p.HasAccess && p.Code is (FreightOps or Hub or Nova) && settings.IsVisible(p.Code));
+        var product = products.FirstOrDefault(p => p.Code is (FreightOps or Hub or Nova) && settings.IsVisible(p.Code));
         return product is null ? null : RouteFor(product.Code);
     }
 

@@ -1,67 +1,16 @@
 @inject IHttpClientFactory Clients
 @inject IJSRuntime JS
 @implements IAsyncDisposable
-<section class="import-entry" aria-label="Convert documents to orders">
- @if(!_review && _error is not null){<p class="alert" role="alert">@_error</p>}
- <fieldset disabled="@(_busy || _review)" class="import-inputs">
-  <div class="import-panels">
-   <section class="import-panel @(_file is not null ? "is-selected" : null)">
-    <header class="import-panel-heading"><span class="import-icon mdi mdi-file-upload-outline" aria-hidden="true"></span><h2>Upload document</h2>@if(_file is not null){<span class="import-ready">Ready</span>}</header>
-    <div class="import-dropzone @(!string.IsNullOrWhiteSpace(_text) ? "is-disabled" : null)">
-     <span class="mdi mdi-cloud-upload-outline import-drop-icon" aria-hidden="true"></span>
-     <strong>Drop a file here</strong><span class="import-or">or</span><span class="import-browse">Browse files</span>
-     <InputFile id="import-source-file" @key="_fileVersion" OnChange="SelectFile" disabled="@(!string.IsNullOrWhiteSpace(_text))" aria-label="Upload document: browse or drop a file" accept=".pdf,.csv,.tsv,.txt,.xlsx,.docx,.tif,.tiff,.jpeg,.jpg,.png,.webp,.gif,.bmp" />
-    </div>
-    @if(_file is not null){<div class="import-file"><span class="mdi mdi-file-document-outline" aria-hidden="true"></span><div><strong>@_file.Name</strong><small>@FileSize(_file.Size)</small></div><button type="button" class="text-button" @onclick="ClearFile">Remove</button></div>}
-    else {<p class="import-formats">PDF, Word, Excel, CSV, text, or images &middot; Up to 10 MB</p>}
-    @if(!string.IsNullOrWhiteSpace(_text)){<p class="import-source-hint">Clear the pasted text to upload a file.</p>}
-   </section>
-   <section class="import-panel @(!string.IsNullOrWhiteSpace(_text) ? "is-selected" : null)">
-    <header class="import-panel-heading"><span class="import-icon mdi mdi-clipboard-text-outline" aria-hidden="true"></span><h2>Paste text</h2><button type="button" class="text-button import-clear" disabled="@(_text.Length==0)" @onclick="ClearText">Clear</button></header>
-    <label class="import-text-label"><span class="import-visually-hidden">Order details</span><textarea class="import-text" @bind="_text" @bind:event="oninput" rows="9" disabled="@(_file is not null)"></textarea></label>
-    <div class="import-text-meta"><span>@(_file is not null ? "Remove the file to paste text." : "Paste order details from an email or document.")</span><span>@_text.Length.ToString("N0") characters</span></div>
-   </section>
-  </div>
-  <div class="import-action-bar">
-   <div class="import-action-status" role="status">
-    @if(_busy && !_review){<span class="import-spinner" aria-hidden="true"></span><span>@_progress</span>}
-    else if(_file is not null){<span class="mdi mdi-check-circle-outline" aria-hidden="true"></span><span>Document ready to convert</span>}
-    else if(!string.IsNullOrWhiteSpace(_text)){<span class="mdi mdi-check-circle-outline" aria-hidden="true"></span><span>Text ready to convert</span>}
-    else {<span>Upload a document or paste text to begin.</span>}
-   </div>
-   <button class="primary-button import-convert" disabled="@(!CanConvert || _busy)" @onclick="Convert">@(_busy ? "Converting..." : "Convert to orders")<span class="mdi mdi-arrow-right" aria-hidden="true"></span></button>
-  </div>
- </fieldset>
-</section>
-<section class="import-history" aria-labelledby="import-history-heading">
- <header><div><h2 id="import-history-heading">Recent imports</h2><p>Latest 20 imports for your company</p></div><button class="outline-button" disabled="@(_historyLoading || _busy)" @onclick="LoadHistory">Refresh</button></header>
- @if(_historyError is not null){<p class="alert" role="alert">@_historyError</p>}
- else if(_historyLoading){<p class="import-history-empty" role="status">Loading recent imports...</p>}
- else if(_history.Count==0){<div class="import-history-empty"><span class="mdi mdi-history" aria-hidden="true"></span><strong>No imports yet</strong><p>Your converted documents and created order counts will appear here.</p></div>}
- else {
-  <div class="import-history-scroll"><table>
-   <thead><tr><th>File name</th><th>Date</th><th>Records</th><th>Successful</th><th>Skipped</th><th>Failed</th><th>Status</th></tr></thead>
-   <tbody>
-   @foreach(var item in _history)
-   {
-    <tr @key="item.Id">
-     <td>@(item.FileName=="pasted-orders.txt" ? "Pasted text" : item.FileName)</td>
-     <td>@item.CreatedAt.ToLocalTime().ToString("MMM d, yyyy \u00b7 h:mm tt")</td>
-     <td>@item.ExtractedCount.ToString("N0")</td>
-     <td>@item.CreatedCount.ToString("N0")</td>
-     <td>@(item.SkippedCount?.ToString("N0") ?? "\u2014")</td>
-     <td>@(item.FailedCount?.ToString("N0") ?? "\u2014")</td>
-     <td><span class="import-history-status @HistoryClass(item.Status)">@item.Status</span>
-      @if(item.FailureReason is not null || item.HasOrderFailures || item.FailedCount>0 || item.Status is "Failed" or "Interrupted")
-      {
-       <ImportFailureDetails @key="item" Item="item" />
-      }
-     </td>
-    </tr>
-   }
-  </tbody></table></div>
- }
-</section>
+<DocumentImportInput File="_file" FileVersion="_fileVersion" @bind-Text="_text"
+ Disabled="@(EntryBusy || EntryReview)" Busy="@(EntryBusy && !EntryReview)" CanConvert="CanConvert"
+ Progress="@(FreightOpsWorkspace ? _freightOpsReview?.Progress : _progress)"
+ Error="@(EntryReview ? null : _error ?? _freightOpsReview?.Error)" Message="@_freightOpsReview?.Message"
+ Destination="@(FreightOpsWorkspace ? "FreightOps" : null)"
+ Accept="@(FreightOpsWorkspace ? ".pdf,.docx,.xlsx,.csv,.txt" : ".pdf,.csv,.tsv,.txt,.xlsx,.docx,.tif,.tiff,.jpeg,.jpg,.png,.webp,.gif,.bmp")"
+ Formats="@(FreightOpsWorkspace ? "PDF, Word, Excel, CSV or text" : "PDF, Word, Excel, CSV, text, or images")"
+ OnFileSelected="SelectFile" OnClearFile="ClearFile" OnClearText="ClearText" OnConvert="Convert" />
+<DocumentImportHistory Items="_history" Loading="_historyLoading" Busy="EntryBusy" Error="@_historyError" OnRefresh="LoadHistory" />
+@if(FreightOpsWorkspace){<FreightOpsDocumentReview @ref="_freightOpsReview" OnChanged="FreightOpsChanged" OnCreatedAll="FreightOpsCreated" />}
 @if(_review && _reviewHidden){<button type="button" class="outline-button" @onclick="ShowReview">Resume review (@_totalExtracted)</button>}
 @if(_review && !_reviewHidden){
 <EditPopup Title="@(_editing is null ? $"Review Orders - {_reviewSource}" : "Edit order \u00b7 " + _editPro)" Busy="@(_busy && !_receivingPdf)" OnClose="Close" Class="order-dialog">
@@ -379,10 +328,11 @@
  protected override async Task OnInitializedAsync()
  {
   await LoadHistory();
-  if(ImportBatch is null)await ResumePdf();
+  if(!FreightOpsWorkspace && ImportBatch is null)await ResumePdf();
  }
  protected override async Task OnParametersSetAsync()
  {
+  if(FreightOpsWorkspace)return;
   if(ImportBatch is {} batch && !string.IsNullOrWhiteSpace(OrderPro) && _openedLink!=$"{batch}:{OrderPro}")
   { _openedLink=$"{batch}:{OrderPro}";await OpenImportedOrder(batch,OrderPro); }
  }
@@ -430,9 +380,13 @@
   catch(Exception){_historyError="Recent imports could not be loaded. Select Refresh to retry.";}
   finally{_historyLoading=false;}
  }
- static string FileSize(long size)=>size>=1024*1024?$"{size/(1024d*1024):0.0} MB":$"{Math.Max(1,Math.Ceiling(size/1024d)):0} KB";
- static string HistoryClass(string status)=>status switch {"Orders created"=>"is-created","Failed" or "Interrupted"=>"is-failed","Converting"=>"is-converting",_=>"is-converted"};
- void ClearText(){_text="";_error=null;}
+ void ClearText(){_text="";_error=null;_freightOpsReview?.ClearNotice();}
+ [Parameter] public bool FreightOpsWorkspace {get;set;}
+ FreightOpsDocumentReview? _freightOpsReview;
+ bool EntryBusy=>_busy || _freightOpsReview?.Busy==true;
+ bool EntryReview=>_review || _freightOpsReview?.IsOpen==true;
+ async Task FreightOpsChanged(){if(_freightOpsReview?.Busy!=true)await LoadHistory();}
+ async Task FreightOpsCreated(){_file=null;_fileVersion++;_text="";await OnCreated.InvokeAsync();}
  [Parameter] public bool NativeWorkspace {get;set;}
  [Parameter] public NovaManifestStatus[] Statuses {get;set;}=[];
  [Parameter] public List<TerminalDto> Terminals {get;set;}=[];
@@ -506,7 +460,7 @@
   if(field=="BillTo")ResolveQuestion(row,"BillTo",value);
  }
  static void SetText(TmsOrder o,string name,string value)=>typeof(TmsOrder).GetProperty(name)!.SetValue(o,value);
- void ClearFile(){_file=null;_fileVersion++;_error=null;}
+ void ClearFile(){_file=null;_fileVersion++;_error=null;_freightOpsReview?.ClearNotice();}
  void SelectFile(InputFileChangeEventArgs e){
   _file=null;_error=null;
   if(e.FileCount!=1){_error="Choose one document at a time.";_fileVersion++;return;}
@@ -535,7 +489,8 @@
  }
  async Task Convert()
  {
-  if(_busy || !CanConvert)return;
+  if(EntryBusy || EntryReview || !CanConvert)return;
+  if(FreightOpsWorkspace){_error=null;await _freightOpsReview!.ConvertDocument(_file,_text);return;}
   if(_pasteText && System.Text.Encoding.UTF8.GetByteCount(_text)>MaxImportBytes){_error="Pasted text must be 10 MB or less. Split the orders into smaller batches.";return;}
   ResetPdfReview();
   _busy=true;_editing=null;_error=null;_createdPros.Clear();_addressNotes.Clear();_warnings.Clear();_existing.Clear();_progress="Extracting orders... This may take a few minutes.";

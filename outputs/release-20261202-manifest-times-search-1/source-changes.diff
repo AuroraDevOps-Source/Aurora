@@ -1,0 +1,143 @@
+--- live/Aurora.Api/Features/Routing/OrderWorkspaceEndpoints.cs
++++ Aurora.Api/Features/Routing/OrderWorkspaceEndpoints.cs
+@@ -86,7 +86,7 @@
+         group.MapGet("/firebird/records/{kind}", (string kind,string? search,int? page,string? terminal,int? status,bool? readyOnly,bool? unknownTerminal,FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>Results.Ok(await source.RecordList(kind,search,page??0,ct,terminal,status,readyOnly??false,unknownTerminal??false))));
+         group.MapGet("/firebird/records/{kind}/{id:long}", (string kind,long id,FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>Results.Ok(await source.ReadRecord(kind,id,ct))));
+         group.MapPut("/firebird/records/{kind}/{id:long}", (string kind,long id,NovaRecordEdit input,FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>Results.Ok(await source.SaveRecord(kind,id,input,ct))));
+-        group.MapGet("/firebird/manifests", (DateOnly? from, DateOnly? to, int? status, bool? allDates, bool? manifestDates, FirebirdRoutingSource source, CancellationToken ct) => Guard(async () => Results.Ok(await source.ReadManifests(from,to,status,allDates ?? false,ct,manifestDates ?? false))));
++        group.MapGet("/firebird/manifests", (DateOnly? from, DateOnly? to, int? status, bool? allDates, bool? manifestDates, string? search, FirebirdRoutingSource source, CancellationToken ct) => Guard(async () => Results.Ok(await source.ReadManifests(from,to,status,allDates ?? false,ct,manifestDates ?? false,search:search))));
+         group.MapPost("/firebird/manifests", (NovaManifestCreate input,FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>Results.Ok(await source.CreateManifest(input,ct))));
+         group.MapPut("/firebird/manifests/{id:long}/notes", (long id,NovaManifestNotesEdit input,HttpContext context,FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>Results.Ok(await source.SaveManifestNotes(id,input,context.User.Identity?.Name ?? "Aurora",ct))));
+         group.MapGet("/firebird/manifests/{id:long}/dispatch", (long id,FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>Results.Ok(await source.ReadDispatch(id,ct))));
+--- live/Aurora.Integrations.Nova/FirebirdRoutingSource.Manifests.cs
++++ Aurora.Integrations.Nova/FirebirdRoutingSource.Manifests.cs
+@@ -37,9 +37,13 @@
+         await tx.RollbackAsync(ct);
+         return detail;
+     }
+-    public async Task<NovaManifestList> ReadManifests(DateOnly? from, DateOnly? to, int? status, bool allDates, CancellationToken ct, bool manifestDates = false, long? manifestId = null)
++    public async Task<NovaManifestList> ReadManifests(DateOnly? from, DateOnly? to, int? status, bool allDates, CancellationToken ct, bool manifestDates = false, long? manifestId = null, string? search = null)
+     {
+         RequireEnabled();
++        search=search?.Trim();
++        if(search?.Length>100)throw new FormatException("Manifest searches must be 100 characters or fewer.");
++        // A search must find manifests outside the list's initial date window.
++        if(!string.IsNullOrEmpty(search)){from=to=null;allDates=true;}
+         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById(Options.TimeZoneId)).DateTime);
+         if (!allDates) { from ??= today; to ??= today; }
+         if (from > to) throw new FormatException("The end date must be on or after the start date.");
+@@ -48,6 +52,11 @@
+         var conditions = new List<string> { "h.PB_TYPE='M'", "h.PB_DT_CANC IS NULL" };
+         var args = new DynamicParameters();
+         if(manifestId is {} id){conditions.Add("h.PB_ID=@ManifestId");args.Add("ManifestId",id);}
++        if(!string.IsNullOrEmpty(search))
++        {
++            conditions.Add("(CAST(h.PB_ID AS VARCHAR(30)) CONTAINING @Search OR h.PB_LOCATION CONTAINING @Search OR tr.EH_UNIT_ID CONTAINING @Search OR dr.EH_UNIT_ID CONTAINING @Search)");
++            args.Add("Search",search);
++        }
+         var dateColumn = manifestDates ? "h.PB_MFST_DATE" : "h.PB_DT_ENT";
+         if (from is {} first) { conditions.Add(dateColumn+">=@First"); args.Add("First", first.ToDateTime(TimeOnly.MinValue)); }
+         if (to is {} last) { conditions.Add(dateColumn+"<@EndExclusive"); args.Add("EndExclusive", last.ToDateTime(TimeOnly.MinValue).AddDays(1)); }
+@@ -113,15 +122,18 @@
+         if (reference?.StartsWith("aurora:", StringComparison.Ordinal) != true) return orders;
+         await using var local = await factory.OpenConnectionAsync(ct);
+         var saved = await local.QuerySingleOrDefaultAsync<SavedManifestSchedule>(new CommandDefinition("""
+-            SELECT m.draft_id AS DraftId,m.vehicle AS Vehicle,m.data::text AS RouteJson,d.request::text AS RequestJson
++            SELECT m.draft_id AS DraftId,m.data::text AS RouteJson,d.request::text AS RequestJson
+             FROM aurora_manifest m JOIN aurora_planning_draft d ON d.tenant_id=m.tenant_id AND d.id=m.draft_id
+             WHERE m.tenant_id=@TenantId AND m.number=@number AND m.deleted_at IS NULL
+                 AND d.request->'reporting'->>'firebirdSource'=@SourceKey
+             """, new { tenant.TenantId, number=id.ToString(System.Globalization.CultureInfo.InvariantCulture), Options.SourceKey }, cancellationToken: ct));
+-        if (saved is not null && reference == ExportKey(tenant.TenantId, saved.DraftId, saved.Vehicle))
++        if (saved is not null)
+         {
+             var route = System.Text.Json.JsonSerializer.Deserialize<RouteSummaryDto>(saved.RouteJson);
+-            if (route is not null) ApplyManifestSchedule(orders, route, saved.RequestJson, TimeZoneInfo.FindSystemTimeZoneById(Options.TimeZoneId));
++            // Equipment-type plans have no assigned truck. The saved route retains the
++            // identity used when exporting to Nova, even after a truck is assigned.
++            if (route is not null && reference == ExportKey(tenant.TenantId, saved.DraftId, route.Vehicle))
++                ApplyManifestSchedule(orders, route, saved.RequestJson, TimeZoneInfo.FindSystemTimeZoneById(Options.TimeZoneId));
+         }
+         return orders;
+     }
+@@ -129,7 +141,6 @@
+     private sealed class SavedManifestSchedule
+     {
+         public Guid DraftId { get; set; }
+-        public string Vehicle { get; set; } = "";
+         public string RouteJson { get; set; } = "{}";
+         public string RequestJson { get; set; } = "{}";
+     }
+--- live/Aurora.Client/Pages/Manifests/NovaManifests.razor
++++ Aurora.Client/Pages/Manifests/NovaManifests.razor
+@@ -18,15 +18,16 @@
+ {
+ <section class="planning-card">
+     <div class="tms-filters">
+-        <label class="field">Manifest date from<InputDate @bind-Value="_from" /></label>
+-        <label class="field">Manifest date through<InputDate @bind-Value="_to" /></label>
++        <label class="field">Manifest date from<InputDate @bind-Value="_from" disabled="@HasSearch" /></label>
++        <label class="field">Manifest date through<InputDate @bind-Value="_to" disabled="@HasSearch" /></label>
+         <label class="field">Status<select @bind="_status"><option value="">All statuses</option>@foreach(var s in _statuses){<option value="@s.Id">@s.Name</option>}</select></label>
+-        <label class="field">Search<input @bind="_search" @bind:event="oninput" placeholder="Manifest, terminal, truck, driver" /></label>
+-        <button class="outline-button" disabled="@_busy" @onclick="Refresh">Apply filters / Refresh</button>
++        <label class="field">Search across all dates<input @bind="_search" @bind:event="oninput" @onkeydown="SearchKeyDown" maxlength="100" title="Press Enter to search" placeholder="Manifest, terminal, truck, driver" /></label>
++        <button class="outline-button" disabled="@_busy" @onclick="Refresh">Search / Refresh</button>
+         <button class="text-button" disabled="@_busy" @onclick="Clear">Clear filters</button>
+         <button class="primary-button" disabled="@_busy" @onclick="New">Add manifest</button>
+     </div>
+-    <div class="tms-selection"><strong>@Visible.Count() manifests</strong></div>
++    <p class="preview-footnote">Press Enter or click Search. Date filters apply when search is blank.</p>
++    <div class="tms-selection"><strong>@Visible.Count() manifests</strong>@if(_appliedSearch.Length>0){<span>Search: @_appliedSearch · All dates</span>}</div>
+     @if (_busy) { <p role="status">Loading manifests…</p> }
+     <div class="manifest-table-wrap tms-crud-grid"><table class="manifest-table">
+         <thead><tr><th>Manifest</th><th>Type</th><th>Created</th><th>Manifest date</th><th>Status</th><th>Terminal</th><th>Truck</th><th>Driver</th><th>Orders</th></tr></thead>
+@@ -175,7 +176,8 @@
+         m.Truck=d.Trucks.FirstOrDefault(x=>x.Id==d.TruckId)?.Name??"";
+     }
+     DateOnly? _from, _to;
+-    string _status="", _search="";
++    string _status="", _search="", _appliedSearch="";
++    bool HasSearch=>!string.IsNullOrWhiteSpace(_search);
+     bool _busy;
+     bool _renderMap, _mapShown;
+     string? _error;
+@@ -183,7 +185,7 @@
+     NovaManifestStatus[] _statuses=[new(1,"Unassigned")];
+     NovaManifest? _selected;
+     NovaManifestOrder[] _orders=[];
+-    IEnumerable<NovaManifest> Visible=>_manifests.Where(m=>string.Join(" ",m.Id,m.Terminal,m.Truck,m.Driver).Contains(_search,StringComparison.OrdinalIgnoreCase));
++    IEnumerable<NovaManifest> Visible=>_manifests;
+     static string Show(string? value)=>string.IsNullOrWhiteSpace(value)?"—":value;
+     [Parameter] public string? EditId {get;set;}
+     protected override async Task OnInitializedAsync()
+@@ -200,6 +202,7 @@
+         catch(Exception ex){_error=ex.Message;}
+     }
+     Task Refresh()=>Load(false);
++    async Task SearchKeyDown(KeyboardEventArgs e){if(e.Key=="Enter")await Refresh();}
+     async Task Clear(){_from=_to=null;_status=_search="";await Load(false);}
+     async Task Load(bool initial)
+     {
+@@ -209,13 +212,18 @@
+         {
+             var url=$"api/v1/aurora/firebird/manifests?allDates={(!initial).ToString().ToLowerInvariant()}";
+             url+="&manifestDates=true";
+-            if(_from is {} from)url+=$"&from={from:yyyy-MM-dd}";
+-            if(_to is {} to)url+=$"&to={to:yyyy-MM-dd}";
++            var search=_search.Trim();
++            if(search.Length>0)url+=$"&search={Uri.EscapeDataString(search)}";
++            else
++            {
++                if(_from is {} from)url+=$"&from={from:yyyy-MM-dd}";
++                if(_to is {} to)url+=$"&to={to:yyyy-MM-dd}";
++            }
+             if(_status.Length>0)url+=$"&status={Uri.EscapeDataString(_status)}";
+             using var response=await Http.GetAsync(url);
+             await Check(response);
+             var result=(await response.Content.ReadFromJsonAsync<NovaManifestList>())!;
+-            _manifests=result.Manifests;_statuses=result.Statuses;
++            _manifests=result.Manifests;_statuses=result.Statuses;_appliedSearch=search;
+             if(initial)_from=_to=result.Today;
+         }
+         catch(Exception ex){_error=ex.Message;}

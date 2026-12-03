@@ -1,8 +1,12 @@
 .manifest-table .order-remove-cell { width: 36px; min-width: 36px; padding: 4px; text-align: right; position: sticky; right: 0; background: #fff; }
+::deep .equipment-types-dialog { width:min(1360px,calc(100vw - 24px)); }
 .shift-overtime { color: #9a5200; background: #fff3d6; border-radius: 4px; padding: 2px 6px; font-weight: 600; }
 .delivery-drag-handle { display:inline-block; padding:5px; border:0; background:transparent; color:#64748b; font-size:20px; user-select:none; touch-action:none; }
 .delivery-drag-handle:not(:disabled) { cursor:grab; }
 .delivery-drag-handle:active { cursor:grabbing; }
+.road-restrictions { padding: 10px; border: 1px solid #e6b35c; border-radius: 6px; background: #fff8e8; color: #784300; font-size: 12px; }
+.road-restrictions p { margin: 6px 0; }
+.road-restriction-link { display: block; border: 0; padding: 4px 0; background: transparent; color: #92400e; text-align: left; text-decoration: underline; cursor: pointer; }
 .route-card.delivery-drop-target { outline:2px solid #2363eb; background:#edf3ff; }
 .manifest-table .routed-order-actions { min-width:180px; }
 

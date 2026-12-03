@@ -8,6 +8,7 @@
         {
         <div class="manifest-detail-heading"><span class="status-badge">@Label(d.StatusCode,d.Status)</span><button type="button" class="text-button" @onclick="Load">Refresh</button></div>
         <dl class="manifest-detail-summary">
+            @if(d.RequiredEquipmentType is {} required){<div><dt>Required equipment</dt><dd>@required.Description (@required.Code)</dd></div><div><dt>Equipment assignment</dt><dd>@(d.TruckId is null ? "Unassigned" : d.Trucks.FirstOrDefault(t=>t.Id==d.TruckId)?.Name)</dd></div>}
             <div><dt>Date</dt><dd>@(d.Date?.ToString("MMM d, yyyy") ?? "—")</dd></div>
             <div><dt>@d.ManifestType</dt><dd>@(d.Origin!=d.Destination ? $"{d.Origin} → {d.Destination}" : d.Terminal)</dd></div>
             <div><dt>Planned departure</dt><dd>@PlannedTime(d.PlannedRoute?.Departure)</dd></div>

@@ -136,7 +136,7 @@ public sealed partial class FirebirdRoutingSource
             ReceivingTerminal=r.WorkType=="Pickup"?null:routing.GetValueOrDefault(r.Id)?.ReceivingTerminal,
             Issues=kind=="fleet"
                 ? DataRequirements.Fleet(r.Terminal,r.KnownTerminal is not null,r.Street,r.City,r.PostalCode,r.Weight,r.Cubes).Concat(DataRequirements.VehicleCosts(r.PerHour,r.PerMile)).ToArray()
-                : DataRequirements.Order(r.Deliveries,r.MissingCoordinates,r.Terminal,r.KnownTerminal is not null).Select(i=>r.WorkType=="Pickup"?i with {Message=i.Message.Replace("delivery","pickup",StringComparison.OrdinalIgnoreCase)}:i)
+                : DataRequirements.Order(r.Deliveries,r.WorkType!="Pickup" && routing.GetValueOrDefault(r.Id)?.ReceivingTerminal is not null?0:r.MissingCoordinates,r.Terminal,r.KnownTerminal is not null).Select(i=>r.WorkType=="Pickup"?i with {Message=i.Message.Replace("delivery","pickup",StringComparison.OrdinalIgnoreCase)}:i)
                     .Concat(r.CompletedDeliveries > 0 ? new[] { new DataRequirementIssue("order-delivered", "This stop is already completed in Nova.") } : []).ToArray()
         }).ToArray(),rows.Length>pageSize);
     }

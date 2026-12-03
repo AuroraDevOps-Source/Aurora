@@ -18,15 +18,16 @@ else if (_selected is null)
 {
 <section class="planning-card">
     <div class="tms-filters">
-        <label class="field">Manifest date from<InputDate @bind-Value="_from" /></label>
-        <label class="field">Manifest date through<InputDate @bind-Value="_to" /></label>
+        <label class="field">Manifest date from<InputDate @bind-Value="_from" disabled="@HasSearch" /></label>
+        <label class="field">Manifest date through<InputDate @bind-Value="_to" disabled="@HasSearch" /></label>
         <label class="field">Status<select @bind="_status"><option value="">All statuses</option>@foreach(var s in _statuses){<option value="@s.Id">@s.Name</option>}</select></label>
-        <label class="field">Search<input @bind="_search" @bind:event="oninput" placeholder="Manifest, terminal, truck, driver" /></label>
-        <button class="outline-button" disabled="@_busy" @onclick="Refresh">Apply filters / Refresh</button>
+        <label class="field">Search across all dates<input @bind="_search" @bind:event="oninput" @onkeydown="SearchKeyDown" maxlength="100" title="Press Enter to search" placeholder="Manifest, terminal, truck, driver" /></label>
+        <button class="outline-button" disabled="@_busy" @onclick="Refresh">Search / Refresh</button>
         <button class="text-button" disabled="@_busy" @onclick="Clear">Clear filters</button>
         <button class="primary-button" disabled="@_busy" @onclick="New">Add manifest</button>
     </div>
-    <div class="tms-selection"><strong>@Visible.Count() manifests</strong></div>
+    <p class="preview-footnote">Press Enter or click Search. Date filters apply when search is blank.</p>
+    <div class="tms-selection"><strong>@Visible.Count() manifests</strong>@if(_appliedSearch.Length>0){<span>Search: @_appliedSearch · All dates</span>}</div>
     @if (_busy) { <p role="status">Loading manifests…</p> }
     <div class="manifest-table-wrap tms-crud-grid"><table class="manifest-table">
         <thead><tr><th>Manifest</th><th>Type</th><th>Created</th><th>Manifest date</th><th>Status</th><th>Terminal</th><th>Truck</th><th>Driver</th><th>Orders</th></tr></thead>
@@ -175,7 +176,8 @@ else if (_selected is null)
         m.Truck=d.Trucks.FirstOrDefault(x=>x.Id==d.TruckId)?.Name??"";
     }
     DateOnly? _from, _to;
-    string _status="", _search="";
+    string _status="", _search="", _appliedSearch="";
+    bool HasSearch=>!string.IsNullOrWhiteSpace(_search);
     bool _busy;
     bool _renderMap, _mapShown;
     string? _error;
@@ -183,7 +185,7 @@ else if (_selected is null)
     NovaManifestStatus[] _statuses=[new(1,"Unassigned")];
     NovaManifest? _selected;
     NovaManifestOrder[] _orders=[];
-    IEnumerable<NovaManifest> Visible=>_manifests.Where(m=>string.Join(" ",m.Id,m.Terminal,m.Truck,m.Driver).Contains(_search,StringComparison.OrdinalIgnoreCase));
+    IEnumerable<NovaManifest> Visible=>_manifests;
     static string Show(string? value)=>string.IsNullOrWhiteSpace(value)?"—":value;
     [Parameter] public string? EditId {get;set;}
     protected override async Task OnInitializedAsync()
@@ -200,6 +202,7 @@ else if (_selected is null)
         catch(Exception ex){_error=ex.Message;}
     }
     Task Refresh()=>Load(false);
+    async Task SearchKeyDown(KeyboardEventArgs e){if(e.Key=="Enter")await Refresh();}
     async Task Clear(){_from=_to=null;_status=_search="";await Load(false);}
     async Task Load(bool initial)
     {
@@ -209,13 +212,18 @@ else if (_selected is null)
         {
             var url=$"api/v1/aurora/firebird/manifests?allDates={(!initial).ToString().ToLowerInvariant()}";
             url+="&manifestDates=true";
-            if(_from is {} from)url+=$"&from={from:yyyy-MM-dd}";
-            if(_to is {} to)url+=$"&to={to:yyyy-MM-dd}";
+            var search=_search.Trim();
+            if(search.Length>0)url+=$"&search={Uri.EscapeDataString(search)}";
+            else
+            {
+                if(_from is {} from)url+=$"&from={from:yyyy-MM-dd}";
+                if(_to is {} to)url+=$"&to={to:yyyy-MM-dd}";
+            }
             if(_status.Length>0)url+=$"&status={Uri.EscapeDataString(_status)}";
             using var response=await Http.GetAsync(url);
             await Check(response);
             var result=(await response.Content.ReadFromJsonAsync<NovaManifestList>())!;
-            _manifests=result.Manifests;_statuses=result.Statuses;
+            _manifests=result.Manifests;_statuses=result.Statuses;_appliedSearch=search;
             if(initial)_from=_to=result.Today;
         }
         catch(Exception ex){_error=ex.Message;}

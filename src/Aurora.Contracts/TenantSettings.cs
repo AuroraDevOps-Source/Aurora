@@ -46,6 +46,8 @@ public sealed class NovaConnectionSettings
 }
 public sealed class FreightOpsConnectionSettings
 {
+    // Null preserves the saved choice when an older settings client omits this field.
+    public bool? UseForDataEntry {get;set;}
     public string ApiUrl {get;set;}="";
     public string UserName {get;set;}="";
     public string? Password {get;set;}

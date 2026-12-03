@@ -12,7 +12,7 @@ namespace Aurora.Api.Features.Auth;
 public sealed class TenantSettingsService(NpgsqlConnectionFactory factory,ITenantContext tenant,NovaUserConnections nova,IDataProtectionProvider protection)
 {
     sealed record Row(Guid NovaId,string? Nova,string? FreightOps,string? DispatchTrack,string? Zenventory,int Revision,decimal DriverCostPerHour,string Navigation,string DocumentExtractionInstructions,string FormRules);
-    sealed record FreightOpsSecret(string ApiUrl,string UserName,string? ProtectedPassword);
+    public sealed record FreightOpsSecret(string ApiUrl,string UserName,string? ProtectedPassword,bool? UseForDataEntry=null);
     const string ReadSql="SELECT nova_id AS NovaId,nova::text AS Nova,freightops::text AS FreightOps,dispatchtrack::text AS DispatchTrack,zenventory::text AS Zenventory,revision,driver_cost_per_hour AS DriverCostPerHour,navigation::text AS Navigation,document_extraction_instructions AS DocumentExtractionInstructions,document_form_rules::text AS FormRules FROM tenant_settings WHERE tenant_id=@TenantId";
     public async Task<TenantSettingsDto> Read(CancellationToken ct)
     {
@@ -26,7 +26,7 @@ public sealed class TenantSettingsService(NpgsqlConnectionFactory factory,ITenan
             DocumentFormRules=JsonSerializer.Deserialize<List<DocumentFormRule>>(row?.FormRules??"[]"),
             DocumentExtractionInstructions=row?.DocumentExtractionInstructions??"",
             Nova=n is null?new():new(){Host=n.Host,Port=n.Port,Database=n.Database,UserName=n.UserName,HasPassword=true},
-            FreightOps=f is null?new():new(){ApiUrl=f.ApiUrl,UserName=f.UserName,HasPassword=!string.IsNullOrEmpty(f.ProtectedPassword)},DispatchTrack=ConnectionSettingsProtection.PublicDispatchTrack(row?.DispatchTrack),Zenventory=ConnectionSettingsProtection.PublicZenventory(row?.Zenventory)};
+            FreightOps=f is null?new():new(){ApiUrl=f.ApiUrl,UserName=f.UserName,HasPassword=!string.IsNullOrEmpty(f.ProtectedPassword),UseForDataEntry=f.UseForDataEntry??n is null},DispatchTrack=ConnectionSettingsProtection.PublicDispatchTrack(row?.DispatchTrack),Zenventory=ConnectionSettingsProtection.PublicZenventory(row?.Zenventory)};
     }
     public async Task TestNovaConnection(NovaConnectionSettings input, CancellationToken ct)
     {
@@ -89,7 +89,10 @@ public sealed class TenantSettingsService(NpgsqlConnectionFactory factory,ITenan
             var password=string.IsNullOrEmpty(f.Password)
                 ? (oldFreight?.ApiUrl==url.AbsoluteUri && oldFreight.UserName==user?oldFreight.ProtectedPassword:null)
                 : protection.CreateProtector("Aurora.TenantFreightOpsPassword.v1").Protect(f.Password);
-            freight=new(url.AbsoluteUri,user,password);
+            var useForDataEntry=f.UseForDataEntry??oldFreight?.UseForDataEntry;
+            if(useForDataEntry==true && url.Scheme!="https")
+                throw new FormatException("Data Entry requires a FreightOps HTTPS URL.");
+            freight=new(url.AbsoluteUri,user,password,useForDataEntry);
         }
         var secrets=new ConnectionSettingsProtection(protection,tenant.TenantId);
         var dispatch=secrets.DispatchTrack(input.DispatchTrack,row?.DispatchTrack);

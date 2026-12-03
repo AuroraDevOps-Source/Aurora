@@ -1,0 +1,13 @@
+BEGIN
+                  id                  |     file_name     |  status   | destination | extracted_count | created_count | failure_reason 
+--------------------------------------+-------------------+-----------+-------------+-----------------+---------------+----------------
+ c31f0116-9941-41e8-b511-4ff6143430e3 | pasted-orders.txt | Converted | freightops  |               1 |             0 | 
+(1 row)
+
+                 resource                  | status_code | duration_ms |  detail  
+-------------------------------------------+-------------+-------------+----------
+ /api/v1/order-imports/freightops/accounts |         200 |        3164 | HTTP 200
+ /api/v1/order-imports/freightops/convert  |         200 |        6565 | HTTP 200
+(2 rows)
+
+COMMIT

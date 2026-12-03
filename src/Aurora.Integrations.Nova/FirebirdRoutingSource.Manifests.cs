@@ -37,9 +37,13 @@ public sealed partial class FirebirdRoutingSource
         await tx.RollbackAsync(ct);
         return detail;
     }
-    public async Task<NovaManifestList> ReadManifests(DateOnly? from, DateOnly? to, int? status, bool allDates, CancellationToken ct, bool manifestDates = false, long? manifestId = null)
+    public async Task<NovaManifestList> ReadManifests(DateOnly? from, DateOnly? to, int? status, bool allDates, CancellationToken ct, bool manifestDates = false, long? manifestId = null, string? search = null)
     {
         RequireEnabled();
+        search=search?.Trim();
+        if(search?.Length>100)throw new FormatException("Manifest searches must be 100 characters or fewer.");
+        // A search must find manifests outside the list's initial date window.
+        if(!string.IsNullOrEmpty(search)){from=to=null;allDates=true;}
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById(Options.TimeZoneId)).DateTime);
         if (!allDates) { from ??= today; to ??= today; }
         if (from > to) throw new FormatException("The end date must be on or after the start date.");
@@ -48,6 +52,11 @@ public sealed partial class FirebirdRoutingSource
         var conditions = new List<string> { "h.PB_TYPE='M'", "h.PB_DT_CANC IS NULL" };
         var args = new DynamicParameters();
         if(manifestId is {} id){conditions.Add("h.PB_ID=@ManifestId");args.Add("ManifestId",id);}
+        if(!string.IsNullOrEmpty(search))
+        {
+            conditions.Add("(CAST(h.PB_ID AS VARCHAR(30)) CONTAINING @Search OR h.PB_LOCATION CONTAINING @Search OR tr.EH_UNIT_ID CONTAINING @Search OR dr.EH_UNIT_ID CONTAINING @Search)");
+            args.Add("Search",search);
+        }
         var dateColumn = manifestDates ? "h.PB_MFST_DATE" : "h.PB_DT_ENT";
         if (from is {} first) { conditions.Add(dateColumn+">=@First"); args.Add("First", first.ToDateTime(TimeOnly.MinValue)); }
         if (to is {} last) { conditions.Add(dateColumn+"<@EndExclusive"); args.Add("EndExclusive", last.ToDateTime(TimeOnly.MinValue).AddDays(1)); }
@@ -113,15 +122,18 @@ public sealed partial class FirebirdRoutingSource
         if (reference?.StartsWith("aurora:", StringComparison.Ordinal) != true) return orders;
         await using var local = await factory.OpenConnectionAsync(ct);
         var saved = await local.QuerySingleOrDefaultAsync<SavedManifestSchedule>(new CommandDefinition("""
-            SELECT m.draft_id AS DraftId,m.vehicle AS Vehicle,m.data::text AS RouteJson,d.request::text AS RequestJson
+            SELECT m.draft_id AS DraftId,m.data::text AS RouteJson,d.request::text AS RequestJson
             FROM aurora_manifest m JOIN aurora_planning_draft d ON d.tenant_id=m.tenant_id AND d.id=m.draft_id
             WHERE m.tenant_id=@TenantId AND m.number=@number AND m.deleted_at IS NULL
                 AND d.request->'reporting'->>'firebirdSource'=@SourceKey
             """, new { tenant.TenantId, number=id.ToString(System.Globalization.CultureInfo.InvariantCulture), Options.SourceKey }, cancellationToken: ct));
-        if (saved is not null && reference == ExportKey(tenant.TenantId, saved.DraftId, saved.Vehicle))
+        if (saved is not null)
         {
             var route = System.Text.Json.JsonSerializer.Deserialize<RouteSummaryDto>(saved.RouteJson);
-            if (route is not null) ApplyManifestSchedule(orders, route, saved.RequestJson, TimeZoneInfo.FindSystemTimeZoneById(Options.TimeZoneId));
+            // Equipment-type plans have no assigned truck. The saved route retains the
+            // identity used when exporting to Nova, even after a truck is assigned.
+            if (route is not null && reference == ExportKey(tenant.TenantId, saved.DraftId, route.Vehicle))
+                ApplyManifestSchedule(orders, route, saved.RequestJson, TimeZoneInfo.FindSystemTimeZoneById(Options.TimeZoneId));
         }
         return orders;
     }
@@ -129,7 +141,6 @@ public sealed partial class FirebirdRoutingSource
     private sealed class SavedManifestSchedule
     {
         public Guid DraftId { get; set; }
-        public string Vehicle { get; set; } = "";
         public string RouteJson { get; set; } = "{}";
         public string RequestJson { get; set; } = "{}";
     }

@@ -1,0 +1,2 @@
+FROM aurora-auth-web:20261202-tenant-tabs-1
+COPY web/ /usr/share/nginx/html/

@@ -1,0 +1,11 @@
+sha256:53d692fb716feef686481d1f75e787e72368a80ad0f2e5a45a6a416c5615dd72
+sha256:c4273f8c74cf55e9bd3047d0887984f76bad0894385ebf9017d8b8976e9cfd4a
+DEPLOYED 20261202-tenant-tabs-1; tenant-tab API/client hashes and readiness passed; user roles and product assignments unchanged. Backup: /opt/aurora-auth/backups/20261202-tenant-tabs-1
+ Container aurora-auth-web Recreate 
+ Container aurora-auth-api Recreate 
+ Container aurora-auth-web Recreated 
+ Container aurora-auth-api Recreated 
+ Container aurora-auth-api Starting 
+ Container aurora-auth-web Starting 
+ Container aurora-auth-web Started 
+ Container aurora-auth-api Started 

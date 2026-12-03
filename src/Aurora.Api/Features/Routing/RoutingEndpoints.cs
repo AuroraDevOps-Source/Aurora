@@ -36,6 +36,8 @@ public static class RoutingEndpoints
         group.MapGet("/equipment", (Aurora.Modules.Routing.IPlanningDataSource source, CancellationToken ct) => OrderWorkspaceEndpoints.Guard(async()=>Results.Ok(await source.ReadFleet(ct))));
         group.MapPost("/equipment/import", () => Results.BadRequest(new ApiErrorDto("Manage equipment in Nova Fleet Management.")));
         group.MapPut("/equipment/types", (EquipmentTypeDto input,Aurora.Modules.Routing.EquipmentStore store,CancellationToken ct) => OrderWorkspaceEndpoints.Guard(async()=>{await store.Save(input,ct);return Results.Ok();}));
+        group.MapDelete("/equipment/types", (string code,long revision,HttpContext context,Aurora.Modules.Routing.EquipmentStore store,CancellationToken ct) => OrderWorkspaceEndpoints.Guard(async()=>{await store.DeleteType(code,revision,ct);context.Items[Aurora.Api.Features.Auth.AppLog.ReferencesKey]="Equipment type "+Aurora.Api.Features.Auth.AppLog.SafeDetail(code);return Results.NoContent();}))
+            .RequireAuthorization(p=>p.RequireRole("aurora:Admin","aurora:PowerUser"));
         group.MapPut("/equipment/units", (EquipmentUnitDto input,Aurora.Modules.Routing.EquipmentStore store,CancellationToken ct) => OrderWorkspaceEndpoints.Guard(async()=>{await store.Save(input,ct);return Results.Ok();}));
 
     }

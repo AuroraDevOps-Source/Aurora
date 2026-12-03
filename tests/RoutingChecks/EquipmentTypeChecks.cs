@@ -16,6 +16,13 @@ static class EquipmentTypeChecks
         native["EH_INT_WIDTH"]="7.5";stored.EquipmentType.RestoreExactDimensions(native);
         check(native["EH_INT_WIDTH"]=="7.5","external Nova dimension edits are not hidden by old profile defaults");
         var changed=supplied.WithFields(native);check(changed.InteriorWidth==7.5m&&supplied.InteriorWidth==8.17m,"per-vehicle overrides do not alter the reusable profile");
+        check(TypeFleetPlanning.FromTemplate(supplied).RoutingProfile=="USA_8_SEMITRAILER_5AXLE","legacy reference types retain their routing profile");
+        supplied.RoutingProfile="USA_1_PICKUP";
+        check(TypeFleetPlanning.FromTemplate(supplied).RoutingProfile=="USA_1_PICKUP","explicit PTV selection overrides description-based defaults");
+        var roundTrip=JsonSerializer.Deserialize<EquipmentTypeTemplate>(JsonSerializer.Serialize(supplied))!;
+        check(roundTrip.Profile()=="USA_1_PICKUP"&&roundTrip.WithFields(native).Profile()=="USA_1_PICKUP","PTV selection survives persistence and per-unit capacity edits");
+        supplied.RoutingProfile="INVALID";try{supplied.Validate();throw new Exception("Invalid profile accepted");}catch(FormatException){check(true,"unsupported PTV profiles are rejected");}
+        supplied.RoutingProfile="USA_5_DELIVERY";
         fields["EH_AXLES"]="2.5";try{supplied.WithFields(fields);throw new Exception("Fractional axle accepted");}catch(FormatException){check(true,"fractional axle counts are rejected before saving");}
     }
 }

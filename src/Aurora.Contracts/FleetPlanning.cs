@@ -9,6 +9,7 @@ public static class FleetPlanning
             && catalog.Types.Any(t=>t.Code==u.TypeCode && !t.PowerOnly && t.PerHour>=0 && t.PerKilometer>=0)).OrderBy(u=>u.Id,StringComparer.Ordinal).ToArray();
     public static string Build(string json,EquipmentCatalogDto catalog)
     {
+        if(catalog.PlanningTypes is not null)return TypeFleetPlanning.Build(json,catalog);
         var root=RoutingInput.Parse(json);
         var terminal=RoutingInput.Text(root["reporting"]?["terminal"]) ?? throw new FormatException("Orders need a terminal to select the company's fleet.");
         var depot=RoutingInput.Text(RoutingInput.Items(root["depots"]).FirstOrDefault()?["locationId"])
@@ -58,6 +59,7 @@ public static class FleetPlanning
     // The browser may choose availability and daily shifts, but cannot invent vehicles or change saved capacities.
     public static string ApplySavedFleet(string json, EquipmentCatalogDto catalog, string terminal)
     {
+        if(TypeFleetPlanning.Enabled(RoutingInput.Parse(json)))return TypeFleetPlanning.Apply(json,catalog);
         var root=RoutingInput.Parse(json);
         var eligible=Eligible(catalog,terminal).ToDictionary(u=>u.Id,StringComparer.Ordinal);
         var trucks=RoutingInput.Items(root["vehicles"]).ToArray();

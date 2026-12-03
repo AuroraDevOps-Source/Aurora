@@ -8,6 +8,7 @@ builder.WebHost.UseStaticWebAssets();
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddSingleton<PreviewHttp>();
 builder.Services.AddScoped<Aurora.Client.Layout.SidebarState>();
+builder.Services.AddScoped<Aurora.Client.OrderPlanningSelection>();
 builder.Services.AddScoped(sp => new HttpClient(sp.GetRequiredService<PreviewHttp>(), false) { BaseAddress = new Uri("http://preview.invalid/") });
 var app = builder.Build();
 app.UseAntiforgery();
@@ -15,8 +16,9 @@ app.MapStaticAssets();
 app.MapRazorComponents<Preview>().AddInteractiveServerRenderMode();
 app.Run();
 
-public sealed class PreviewHttp : HttpMessageHandler
+public sealed partial class PreviewHttp : HttpMessageHandler
 {
+    private readonly Dictionary<long, NovaRecordDocument> editedOrders = [];
     private readonly Dictionary<string, FreightWorkflow> workflows = [];
     private readonly SemaphoreSlim workflowLock = new(1, 1);
     private static readonly Guid PreviewUser = Guid.Parse("ddd4a4a4-1693-490f-8059-82bc0761436e");
@@ -63,6 +65,9 @@ public sealed class PreviewHttp : HttpMessageHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         var apiPath = request.RequestUri!.AbsolutePath;
+        if(apiPath=="/api/v1/synchronization/mode")return new(HttpStatusCode.OK){Content=JsonContent.Create(new WorkspaceMode(request.Headers.Contains("X-Preview-Local")))};
+        if(await EquipmentPreview(request,ct) is {} equipmentResponse)return equipmentResponse;
+        if(await LargePlanPreview(request,ct) is {} largePlanResponse)return largePlanResponse;
         if(apiPath=="/api/v1/aurora/firebird/terminals") return new(HttpStatusCode.OK){Content=JsonContent.Create(Nodes)};
         if(apiPath.StartsWith("/api/v1/aurora/firebird/orders/900") && apiPath.EndsWith("/routing"))
             return new(HttpStatusCode.OK){Content=JsonContent.Create(new NovaOrderRouting(null,0))};
@@ -72,11 +77,14 @@ public sealed class PreviewHttp : HttpMessageHandler
             string[] keys=["OPS_NAME","OPS_ADDR1","OPS_ADDR2","OPS_ADDR3","OPS_CITY","OPS_STATE","OPS_ZIP","OPS_COUNTRY","OPS_CONTACT","OPS_PHONE","OPS_CONTACT_EMAIL","OPS_ACCTID"];
             var fields=keys.Select(k=>new NovaField(k,k,"text",150,false,k=="OPS_NAME"?$"Customer {id}":k=="OPS_CITY"?"Kansas City":"")).ToArray();
             var doc=new NovaRecordDocument(id,"Synthetic order","preview",[new("header","Order",[new("PBNUM","PRO","text",20,false,id.ToString()),new("PB_LOCATION","Terminal","text",12,false,"KC")]),new("stop-1","Consignee / delivery",fields)]);
+            if (editedOrders.TryGetValue(id, out var edited)) doc = edited;
             if(request.Method==HttpMethod.Put)
             {
                 var edit=(await request.Content!.ReadFromJsonAsync<NovaRecordEdit>(ct))!;
                 if(edit.Values["stop-1"]["OPS_NAME"]!=$"Customer {id}") throw new Exception("Untouched mixed name was overwritten");
                 if(edit.Values["stop-1"]["OPS_CITY"]!="Chicago") throw new Exception("Edited city was not saved");
+                doc = doc with { Revision = Guid.NewGuid().ToString(), Parts = doc.Parts.Select(part => part with { Fields = part.Fields.Select(field => field with { Value = edit.Values[part.Key][field.Key] }).ToArray() }).ToArray() };
+                editedOrders[id] = doc;
             }
             return new(HttpStatusCode.OK){Content=JsonContent.Create(doc)};
         }
@@ -240,6 +248,7 @@ public sealed class PreviewHttp : HttpMessageHandler
                 dropped=selectedIds.Except(scheduled).Select(orderId=>new DroppedOrderDto(orderId,39.13,-94.55,"Outside truck hours (synthetic example)","Preview delivery", "", "", "", "",1,100,10,"",900)).ToArray();
             }
             var inputRoot = RoutingInput.Parse(session.Input.RequestJson);
+            if (selectedIds.Any(id => id.StartsWith("LARGE-"))) routes = LargePlanRoutes(selectedIds, inputRoot);
             // Simulate accepted manual moves so the UI preview can exercise recalculation and drag/drop.
             if (inputRoot["reporting"]?["orderDecisions"] is System.Text.Json.Nodes.JsonObject decisions
                 && decisions.Any(d => RoutingInput.Text(d.Value)?.StartsWith("truck:", StringComparison.Ordinal) == true))

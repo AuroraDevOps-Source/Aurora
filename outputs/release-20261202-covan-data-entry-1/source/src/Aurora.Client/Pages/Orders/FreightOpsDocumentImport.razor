@@ -1,0 +1,175 @@
+@inject IHttpClientFactory Clients
+<section class="freight-import">
+ <p class="destination">Converted orders will be created in <strong>FreightOps</strong>.</p>
+ @if(_error is not null){<p class="alert" role="alert">@_error</p>}
+ @if(_message is not null){<p role="status">@_message</p>}
+ <fieldset disabled="@(_busy || _batch is not null)">
+  <div class="input-panels">
+   <section class="planning-card"><h2>Upload document</h2>
+    <InputFile @key="_fileVersion" OnChange="ChooseFile" accept=".pdf,.docx,.xlsx,.csv,.txt" disabled="@(!string.IsNullOrWhiteSpace(_text))" />
+    <p>PDF, Word, Excel, CSV or text · Up to 10 MB</p>
+    @if(_file is not null){<p>@_file.Name <button type="button" class="text-button" @onclick="ClearFile">Remove</button></p>}
+   </section>
+   <section class="planning-card"><h2>Paste text</h2>
+    <label class="field">Order details<textarea @bind="_text" @bind:event="oninput" rows="7" disabled="@(_file is not null)"></textarea></label>
+   </section>
+  </div>
+  <button class="primary-button" disabled="@(_busy || (_file is null && string.IsNullOrWhiteSpace(_text)))" @onclick="Convert">@(_busy?"Converting...":"Convert to orders")</button>
+ </fieldset>
+ @if(_busy){<p role="status">@_progress</p>}
+</section>
+@if(_batch is not null)
+{
+ <EditPopup Title="Review orders · FreightOps" Busy="@_busy" OnClose="CloseReview" Class="order-dialog">
+  @if(_error is not null){<p class="alert" role="alert">@_error</p>}
+  @if(_message is not null){<p role="status">@_message</p>}
+  @if(_busy){<p role="status">@_progress</p>}
+  <fieldset disabled="@_busy">
+   @if(_rows.Count>1){<nav class="review-pager"><button class="outline-button" disabled="@(_index==0)" @onclick="()=>_index--">Previous</button>
+    <label>Order <select @bind="_index">@for(var i=0;i<_rows.Count;i++){<option value="@i">@(i+1) · @_rows[i].Order.ProNumber</option>}</select> of @_rows.Count</label>
+    <button class="outline-button" disabled="@(_index>=_rows.Count-1)" @onclick="()=>_index++">Next</button></nav>}
+   @if(_rows.Count>0)
+   {
+    var row=_rows[Math.Clamp(_index,0,_rows.Count-1)];
+    var order=row.Order;
+    <section @key="row.Id">
+     @if(row.Error is not null){<p class="alert" role="alert">@row.Error</p>}
+     <label><input type="checkbox" @bind="row.Skip" /> Skip this order</label>
+     <fieldset class="edit-group"><legend>Order &amp; references</legend><div class="manifest-edit-grid">
+      <label class="field">FreightOps PRO<input @bind="order.ProNumber" maxlength="200" required /></label>
+      <label class="field">Origin terminal<input @bind="order.OriginTerminal" maxlength="100" /></label>
+      <label class="field">Bill type<select @bind="order.BillType"><option value="">Standard (default)</option>
+       @foreach(var type in BillTypes){<option value="@type">@type</option>}
+      </select></label>
+      <label class="field">BOL<input @bind="order.Bol" maxlength="200" /></label>
+      <label class="field">External reference<input @bind="order.ExRef" maxlength="200" /></label>
+      <label class="field">Date shipped<input type="date" @bind="order.OrderDate" /></label>
+      <label class="field">Pay terms<input @bind="order.PayTerms" maxlength="100" /></label>
+     </div></fieldset>
+     <FreightOpsPartyEditor Label="Shipper" Party="order.Shipper" Match="row.Accounts?.Shipper" />
+     <FreightOpsPartyEditor Label="Consignee" Party="order.CarrierConsignee" Match="row.Accounts?.Consignee" />
+     @if(order.BillTo is not null){<FreightOpsPartyEditor Label="Bill to" Party="order.BillTo" />}
+     @if(order.ShipperConsignee is not null){<FreightOpsPartyEditor Label="Shipper’s consignee" Party="order.ShipperConsignee" />}
+     <button type="button" class="outline-button" @onclick="()=>Match(row)">Look up FreightOps accounts</button>
+     <fieldset class="edit-group"><legend>Freight lines</legend>
+      <p>Weight and cube below are <strong>per shipping unit</strong>. FreightOps multiplies each by the quantity.</p>
+      <div class="freight-line-scroll"><table class="freight-lines"><thead><tr><th>Qty</th><th>SKU</th><th>Description</th><th>Unit weight (lb)</th><th>Unit cube (ft³)</th><th>Package</th><th></th></tr></thead><tbody>
+       @foreach(var line in order.LineItems){<tr @key="line">
+        <td><input aria-label="Line quantity" type="number" min="1" step="1" @bind="line.Quantity" /></td>
+        <td><input aria-label="SKU" @bind="line.Sku.Sku" /></td>
+        <td><input aria-label="Description" @bind="line.Sku.Description" /></td>
+        <td><input aria-label="Unit weight" type="number" min="0" step="any" @bind="line.Weight" /></td>
+        <td><input aria-label="Unit cube" type="number" min="0" step="any" @bind="line.Cubes" /></td>
+        <td><input aria-label="Package type" @bind="line.PackType" /></td>
+        <td><button type="button" class="text-button" @onclick="()=>order.LineItems.Remove(line)">Remove</button></td>
+       </tr><tr><td colspan="7"><details><summary>Line references &amp; notes</summary><div class="manifest-edit-grid">
+        <label class="field">PO<input @bind="line.Po" /></label><label class="field">BOL<input @bind="line.Bol" /></label>
+        <label class="field">ACK / project<input @bind="line.Ack" /></label><label class="field">Attention<input @bind="line.Attn" /></label>
+        <label class="field">External reference<input @bind="line.Exref" /></label><label class="field">Notes<input @bind="line.Notes" /></label>
+       </div></details></td></tr>}
+      </tbody></table></div>
+      <button type="button" class="text-button" @onclick="()=>order.LineItems.Add(new(){Quantity=1})">Add freight line</button>
+      <p>Total: @order.LineItems.Sum(l=>l.Quantity) pieces · @order.LineItems.Sum(l=>l.Weight*l.Quantity).ToString("N2") lb · @order.LineItems.Sum(l=>l.Cubes*l.Quantity).ToString("N2") ft³</p>
+     </fieldset>
+     <label class="field">Notes<textarea rows="4" @bind="order.Comment"></textarea></label>
+    </section>
+   }
+   <div class="popup-actions">
+    <button class="outline-button" @onclick="CloseReview">Close</button>
+    @if(_rows.Any(r=>!r.Skip)){<button class="primary-button" @onclick="Create">Create @_rows.Count(r=>!r.Skip) in FreightOps</button>}
+   </div>
+  </fieldset>
+ </EditPopup>
+}
+<section class="planning-card import-history">
+ <header><h2>Recent imports</h2><button class="outline-button" disabled="@_busy" @onclick="History">Refresh</button></header>
+ @if(_historyError is not null){<p class="alert">@_historyError</p>}
+ else if(_history.Count==0){<p>No imports yet.</p>}
+ else{<div class="freight-line-scroll"><table><thead><tr><th>File</th><th>Date</th><th>Converted</th><th>Created</th><th>Status</th></tr></thead><tbody>
+  @foreach(var item in _history){<tr><td>@(item.FileName=="pasted-orders.txt"?"Pasted text":item.FileName)</td><td>@item.CreatedAt.ToLocalTime().ToString("MMM d, h:mm tt")</td><td>@item.ExtractedCount</td><td>@item.CreatedCount</td><td>@item.Status
+   @if(item.FailureReason is not null || item.HasOrderFailures){<ImportFailureDetails Item="item" />}
+  </td></tr>}
+ </tbody></table></div>}
+</section>
+@code {
+ const long MaxBytes=10*1024*1024;
+ static readonly string[] BillTypes=["Standard","Free Astray","Factory Return","B2B Business Delivery","White Glove with Inspection","White Glove no Inspection","Threshold Delivery","4PL Return","Standard Legacy","Military","Consumer"];
+ IBrowserFile? _file;
+ string _text="",_progress="";
+ string? _error,_message,_historyError;
+ int _fileVersion,_index;
+ bool _busy;
+ FreightOpsDocumentBatch? _batch;
+ List<Row> _rows=[];
+ List<OrderImportHistory> _history=[];
+ sealed class Row(FreightOpsDocumentOrder order){public Guid Id {get;}=Guid.NewGuid();public FreightOpsDocumentOrder Order {get;}=order;public bool Skip;public string? Error;public FreightOpsAccountMatches? Accounts;}
+ protected override Task OnInitializedAsync()=>History();
+ void ChooseFile(InputFileChangeEventArgs e){_file=e.File;_error=null;if(_file.Size is <=0 or >MaxBytes){_error="Choose a nonempty document up to 10 MB.";ClearFile();}}
+ void ClearFile(){_file=null;_fileVersion++;}
+ HttpClient Client(){var http=Clients.CreateClient(ApiClients.Authorized);http.Timeout=TimeSpan.FromMinutes(5);return http;}
+ async Task Convert()
+ {
+  if(_busy)return;
+  _busy=true;_error=_message=null;_progress="Converting your document through FreightOps...";
+  try
+  {
+   var text=System.Text.Encoding.UTF8.GetBytes(_text);
+   if(_file is null && (text.Length==0 || text.Length>MaxBytes))throw new FormatException("Paste between 1 byte and 10 MB of order details.");
+   using var http=Client();
+   using var form=new MultipartFormDataContent();
+   await using var stream=_file is null ? new MemoryStream(text) : _file.OpenReadStream(MaxBytes);
+   using var content=new StreamContent(stream);
+   form.Add(content,"file",_file?.Name??"pasted-orders.txt");
+   using var response=await http.PostAsync("api/v1/order-imports/freightops/convert",form);
+   await ApiResponse.Check(response);
+   _batch=await response.Content.ReadFromJsonAsync<FreightOpsDocumentBatch>()??throw new FormatException("Conversion returned no orders.");
+   _rows=_batch.Orders.Select(o=>new Row(o)).ToList();_index=0;
+   _progress="Looking up FreightOps accounts...";
+   foreach(var row in _rows)await LookupAccounts(row,http);
+  }
+  catch(Exception ex){_error=ex is FormatException ? ex.Message : "Conversion could not finish. Check the FreightOps connection and try again.";}
+  finally{_busy=false;await History();}
+ }
+ async Task LookupAccounts(Row row,HttpClient http)
+ {
+  try
+  {
+   using var response=await http.PostAsJsonAsync("api/v1/order-imports/freightops/accounts",new FreightOpsDocumentCreate(_batch!.ImportId,row.Id,row.Order));
+   await ApiResponse.Check(response);
+   row.Accounts=await response.Content.ReadFromJsonAsync<FreightOpsAccountMatches>();
+   if(row.Accounts?.Shipper.Status=="matched" && string.IsNullOrWhiteSpace(row.Order.Shipper.Code))row.Order.Shipper.Code=row.Accounts.Shipper.Code;
+   if(row.Accounts?.Consignee.Status=="matched" && string.IsNullOrWhiteSpace(row.Order.CarrierConsignee.Code))row.Order.CarrierConsignee.Code=row.Accounts.Consignee.Code;
+  }
+  catch(Exception ex){row.Error=ex is FormatException ? ex.Message : "Account lookup was unavailable. Enter the FreightOps account codes or retry lookup.";}
+ }
+ async Task Match(Row row){_busy=true;row.Error=null;_progress="Looking up FreightOps accounts...";try{using var http=Client();await LookupAccounts(row,http);}finally{_busy=false;}}
+ async Task Create()
+ {
+  if(_busy || _batch is null)return;
+  _busy=true;_error=null;
+  var created=new List<string>();var warnings=new List<string>();
+  try
+  {
+   using var http=Client();
+   foreach(var row in _rows.Where(r=>!r.Skip).ToArray())
+   {
+    row.Error=null;_progress="Creating "+row.Order.ProNumber+" in FreightOps...";StateHasChanged();
+    try
+    {
+     row.Order.Validate();
+     using var response=await http.PostAsJsonAsync("api/v1/order-imports/freightops/create",new FreightOpsDocumentCreate(_batch.ImportId,row.Id,row.Order));
+     await ApiResponse.Check(response);
+     var result=await response.Content.ReadFromJsonAsync<FreightOpsDocumentCreated>()??throw new FormatException("Creation was not confirmed. Check FreightOps before retrying.");
+     created.Add(result.ProNumber);warnings.AddRange((result.Warnings??[]).Select(w=>w.Description??w.Title??""));_rows.Remove(row);
+    }
+    catch(Exception ex){row.Error=ex is FormatException ? ex.Message : "Creation was not confirmed. Check FreightOps before retrying this PRO.";if(ex is not FormatException)break;}
+   }
+   _index=Math.Clamp(_index,0,Math.Max(0,_rows.Count-1));
+   if(created.Count>0)_message="Created in FreightOps: "+string.Join(", ",created)+"."+(warnings.Count>0?" "+string.Join(" ",warnings.Distinct()):"");
+   if(_rows.Count==0){_batch=null;ClearFile();_text="";}
+  }
+  finally{_busy=false;await History();}
+ }
+ Task CloseReview(){if(!_busy){_batch=null;_rows.Clear();_error=null;}return Task.CompletedTask;}
+ async Task History(){try{using var http=Client();_history=await http.GetFromJsonAsync<List<OrderImportHistory>>("api/v1/tms/orders/import/history")??[];_historyError=null;}catch{_historyError="Recent imports could not be loaded. Select Refresh to retry.";}}
+}

@@ -34,11 +34,22 @@ Check(FirebirdRoutingSource.PlannedDispatchTruck(reference,[(1,"WRONG")],tenantI
 Check(AppLog.Describe("/api/v1/aurora/firebird/manifests/{id}/dispatch","POST",200)=="Dispatched manifest","plain dispatch activity");
 Check(AppLog.Describe("/api/v1/aurora/firebird/manifests/{id}/assignment","PUT",200)=="Assigned manifest","plain assignment activity");
 var builder=WebApplication.CreateBuilder();builder.Services.AddAuthorization();builder.Services.AddScoped<FirebirdRoutingSource>();builder.Services.AddScoped<OrderWorkspace>();builder.Services.AddScoped<PlanningSessions>();builder.Services.AddScoped<MasterAddressLookup>();builder.Services.AddScoped<TmsStore>();builder.Services.AddScoped<NpgsqlConnectionFactory>();builder.Services.AddScoped<ITenantContext,TestTenant>();builder.Services.AddScoped<NovaUserConnections>();
+builder.Services.AddScoped<OrderImportHistoryStore>();
 await using var app=builder.Build();app.MapOrderWorkspaceEndpoints();
 var policies=app.Services.GetRequiredService<IAuthorizationPolicyProvider>();var authorization=app.Services.GetRequiredService<IAuthorizationService>();
 var endpoints=((IEndpointRouteBuilder)app).DataSources.SelectMany(s=>s.Endpoints).OfType<RouteEndpoint>().Where(e=>e.RoutePattern.RawText!.EndsWith("/dispatch")||e.RoutePattern.RawText!.EndsWith("/assignment")||e.RoutePattern.RawText!.EndsWith("/status")||e.RoutePattern.RawText!.EndsWith("/notes")).ToArray();
 Check(endpoints.Length==5,"manifest assignment, dispatch and status endpoints available");
 foreach(var endpoint in endpoints){var policy=(await AuthorizationPolicy.CombineAsync(policies,endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>(),endpoint.Metadata.GetOrderedMetadata<AuthorizationPolicy>()))!;Check(!(await authorization.AuthorizeAsync(new ClaimsPrincipal(new ClaimsIdentity()),null,policy)).Succeeded,"anonymous dispatch access denied");}
+var typeEndpoints=((IEndpointRouteBuilder)app).DataSources.SelectMany(s=>s.Endpoints).OfType<RouteEndpoint>().Where(e=>e.RoutePattern.RawText!.EndsWith("/equipment-types")).ToArray();
+Check(typeEndpoints.Length==4,"equipment type list, create, edit and delete endpoints available");
+foreach(var endpoint in typeEndpoints){var policy=(await AuthorizationPolicy.CombineAsync(policies,endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>(),endpoint.Metadata.GetOrderedMetadata<AuthorizationPolicy>()))!;Check(!(await authorization.AuthorizeAsync(new ClaimsPrincipal(new ClaimsIdentity()),null,policy)).Succeeded,"anonymous equipment type access denied");}
+var deleteTypeEndpoint=typeEndpoints.Single(e=>e.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods.Contains("DELETE"));
+var deleteTypePolicy=(await AuthorizationPolicy.CombineAsync(policies,deleteTypeEndpoint.Metadata.GetOrderedMetadata<IAuthorizeData>(),deleteTypeEndpoint.Metadata.GetOrderedMetadata<AuthorizationPolicy>()))!;
+foreach(var role in new[]{"aurora:User","aurora:PowerUser","aurora:Admin"})
+{
+    var principal=new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role,role)],"Test"));
+    Check((await authorization.AuthorizeAsync(principal,null,deleteTypePolicy)).Succeeded==(role!="aurora:User"),$"equipment type deletion permission is enforced for {role}");
+}
 if(Environment.GetEnvironmentVariable("FIREBIRD_CHECK_CONFIG") is {} path)
 {
     var config=JsonSerializer.Deserialize<Dictionary<string,JsonElement>>(File.ReadAllText(path))!.ToDictionary(x=>x.Key,x=>x.Value.ToString());

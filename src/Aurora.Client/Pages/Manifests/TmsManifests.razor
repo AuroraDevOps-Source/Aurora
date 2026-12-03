@@ -43,6 +43,7 @@
 </div></fieldset>
 
 <fieldset class="edit-group"><legend>Equipment & driver</legend><div class="manifest-edit-grid">
+@if(e.Details.RequiredEquipmentType is {} required){<p>Required equipment: @required.Description (@required.Code)</p>}
 <label class="field">Truck<select @bind="e.Vehicle"><option value="">Unassigned</option>@if(!string.IsNullOrWhiteSpace(e.Vehicle) && !_trucks.Contains(e.Vehicle)){<option value="@e.Vehicle">@e.Vehicle (current)</option>}@foreach(var v in _trucks){<option value="@v">@v</option>}</select></label><label class="field">Trailer<input @bind="e.Details.Trailer" maxlength="200" /></label><label class="field">Driver<select @bind="e.Details.DriverId"><option value="">Unassigned</option>@foreach(var driver in _drivers){<option value="@driver.Id">@driver.Number · @driver.Name</option>}</select></label><label class="field">Carrier<input @bind="e.Details.Carrier" maxlength="200" /></label>
 </div></fieldset>
 

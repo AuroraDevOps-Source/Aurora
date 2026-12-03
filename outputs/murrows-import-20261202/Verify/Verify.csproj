@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+ <ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App" />
+ <Reference Include="Npgsql"><HintPath>../../../artifacts\release-20261201-review-save-roads-1\api\Npgsql.dll</HintPath></Reference>
+ <Reference Include="FirebirdSql.Data.FirebirdClient"><HintPath>../../../artifacts\release-20261201-review-save-roads-1\api\FirebirdSql.Data.FirebirdClient.dll</HintPath></Reference>
+ </ItemGroup>
+</Project>
+

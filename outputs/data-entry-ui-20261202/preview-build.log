@@ -1,0 +1,13 @@
+  Determining projects to restore...
+  Restored D:\Development\Aurora\outputs\data-entry-ui-20261202\preview\EntryPreview.csproj (in 513 ms).
+  2 of 3 projects are up-to-date for restore.
+  Aurora.Contracts -> D:\Development\Aurora\src\Aurora.Contracts\bin\Debug\net10.0\Aurora.Contracts.dll
+  Aurora.Client -> D:\Development\Aurora\src\Aurora.Client\bin\Debug\net10.0\Aurora.Client.dll
+  Aurora.Client (Blazor output) -> D:\Development\Aurora\src\Aurora.Client\bin\Debug\net10.0\wwwroot
+  EntryPreview -> D:\Development\Aurora\outputs\data-entry-ui-20261202\preview\bin\Debug\net10.0\EntryPreview.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:10.43

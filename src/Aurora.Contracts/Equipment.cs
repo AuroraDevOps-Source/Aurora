@@ -4,6 +4,7 @@ namespace Aurora.Contracts;
 
 public sealed class EquipmentTypeDto
 {
+    public string? PlanningTypeCode { get; set; }
     public long Revision { get; set; }
     public string Code { get; set; } = "";
     public string Description { get; set; } = "";
@@ -80,7 +81,10 @@ public sealed class EquipmentUnitDto
     }
 }
 
-public sealed record EquipmentCatalogDto(IReadOnlyList<EquipmentTypeDto> Types, IReadOnlyList<EquipmentUnitDto> Units);
+public sealed record EquipmentCatalogDto(IReadOnlyList<EquipmentTypeDto> Types, IReadOnlyList<EquipmentUnitDto> Units)
+{
+    public IReadOnlyList<EquipmentTypeDto>? PlanningTypes { get; init; }
+}
 
 public static class EquipmentPlanning
 {

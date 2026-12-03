@@ -1,0 +1,153 @@
+@inject HttpClient Http
+@using System.Text.Json
+
+@if (IsOpen)
+{
+    <div class="@(Inline ? null : "modal-backdrop")">
+        <section class="@(Inline ? "planning-card equipment-types-page" : "variation-modal equipment-modal")" role="@(Inline ? null : "dialog")" aria-modal="@(Inline ? null : "true")" aria-labelledby="@(Inline ? null : "equipment-title")">
+            @if(!Inline){
+            <header class="modal-header"><div><span class="eyebrow">SAVED FLEET</span><h2 id="equipment-title">Equipment catalog</h2><p>Reusable equipment types and individual units by terminal.</p></div><button class="modal-close" aria-label="Close equipment catalog" @onclick="Close" disabled="@_busy">×</button></header>
+            }
+            <div class="catalog-body">
+                @if (_error is not null) { <div class="alert" role="alert">@_error</div> }
+                @if (_message is not null) { <p role="status">@_message</p> }
+                @if(!Inline){
+                <div class="planning-tools"><button class="outline-button" aria-pressed="@(!_showUnits)" @onclick="() => _showUnits = false">Equipment types (@_catalog.Types.Count)</button><button class="outline-button" aria-pressed="@_showUnits" @onclick="() => _showUnits = true">Individual units (@_catalog.Units.Count)</button><button class="text-button" @onclick="LoadSamples" disabled="@(_busy || !_loaded)">Add spreadsheet samples</button></div>
+                <p class="file-format">Sample records are labeled TEST and saved only when added. Weight is stored in pounds and volume in cubic feet. Review sample values before use.</p>
+                }
+                <fieldset disabled="@(_busy || (!Inline && !_loaded))">
+                @if (!_showUnits)
+                {
+                    @if(Inline && !_editingType)
+                    {
+                        <div class="tms-filters">
+                            <label class="field">Find equipment type<input @bind="_typeSearch" @bind:event="oninput" placeholder="Code or description" @onkeydown="SearchTypesKey" /></label>
+                            <button class="outline-button" @onclick="()=>Work(Refresh)">Search / Refresh</button>
+                            <button class="primary-button" disabled="@(!_loaded)" @onclick="NewType">Add</button>
+                        </div>
+                        @if(_busy){<p role="status">Loading equipment types…</p>}
+                        <div class="manifest-table-wrap"><table class="manifest-table">
+                            <thead><tr><th>Type code</th><th>Description</th><th>Payload (lb)</th><th>Volume (ft³)</th><th>PTV profile</th></tr></thead>
+                            <tbody>@foreach(var type in FilteredTypes)
+                            {
+                                <EditGridRow Disabled="@(_busy || !_loaded)" OnEdit="()=>EditType(type)"><td><strong>@type.Code</strong></td><td>@type.Description</td><td>@(type.Weight?.ToString("N0") ?? "—")</td><td>@(type.Cubes?.ToString("N0") ?? "—")</td><td>@EquipmentRoutingProfiles.Choices.GetValueOrDefault(type.RoutingProfile,type.RoutingProfile)</td></EditGridRow>
+                            }</tbody>
+                        </table></div>
+                        @if(_loaded && !_busy && !FilteredTypes.Any()){<p>No equipment types match your search.</p>}
+                        <div class="tms-selection"><span>@FilteredTypes.Count() equipment types</span></div>
+                    }
+                    else
+                    {
+                    <div class="@(Inline ? null : "catalog-layout")">
+                        @if(!Inline){
+                        <div><button class="outline-button" @onclick="NewType">+ New type</button><div class="manifest-table-wrap catalog-table"><table class="manifest-table"><thead><tr><th>Type</th><th>Capacity</th></tr></thead><tbody>
+                        @foreach (var type in _catalog.Types) { <EditGridRow Disabled="@(_busy || !_loaded)" OnEdit="()=>EditType(type)"><td><strong>@type.Code</strong><small>@type.Description</small></td><td>@(type.Weight?.ToString("N0") ?? "—") lb<br />@(type.Cubes?.ToString("N0") ?? "—") ft³</td></EditGridRow> }
+                        </tbody></table></div></div>
+                        }
+                        <div class="catalog-form">
+                        @if(Inline){
+                            <div class="tms-selection"><h2>@(_existingType ? $"Edit equipment type · {_type.Code}" : "New equipment type")</h2>@if(_existingType){<DeleteRecordButton @key="_type" RecordType="equipment type" ButtonText="Delete" Name="@_type.Code" Disabled="@_busy" OnDelete="DeleteType" />}<button class="outline-button" @onclick="CancelType">Cancel</button><button class="primary-button" @onclick="SaveType">@(_busy ? "Saving…" : "Save")</button></div>
+                        }else{<h3>@(_existingType ? "Edit equipment type" : "New equipment type")</h3>@if(_existingType){<DeleteRecordButton @key="_type" RecordType="equipment type" ButtonText="Delete" Name="@_type.Code" Disabled="@_busy" OnDelete="DeleteType" />}}
+                        <div class="type-editor-groups">
+                    <fieldset class="record-section record-section-pair"><legend>Equipment type</legend>
+                        <div class="record-fields">
+                            <label class="field"><span>Type code</span><input @bind="_type.Code" disabled="@_existingType" /></label>
+                            <label class="field"><span>Description</span><input @bind="_type.Description" /></label>
+                        </div>
+                    </fieldset>
+                    <fieldset class="record-section"><legend>Optimization</legend>
+                        <div class="record-fields">
+                            <label class="field"><span>Payload (lb)</span><InputNumber @bind-Value="_type.Weight" /></label>
+                            <label class="field"><span>Volume (ft³)</span><InputNumber @bind-Value="_type.Cubes" /></label>
+                            <label class="field"><span>Pallet capacity</span><InputNumber @bind-Value="_type.Pallets" /></label>
+                            <label class="field"><span>Maximum stops</span><InputNumber @bind-Value="_type.MaximumStops" /></label>
+                            <label class="field"><span>PTV routing profile</span><select @bind="_type.RoutingProfile">@foreach(var profile in EquipmentRoutingProfiles.Choices){<option value="@profile.Key">@profile.Value (@profile.Key)</option>}</select></label>
+                            <label class="field"><span>Equipment categories (comma separated)</span><input @bind="_type.Categories" placeholder="LIFTGATE, HAZMAT_CERTIFIED" /></label>
+                        </div>
+                    </fieldset>
+                    <fieldset class="record-section"><legend>Operating costs</legend>
+                        <div class="record-fields">
+                            <label class="field"><span>Fixed cost ($)</span><InputNumber @bind-Value="_type.FixedCost" /></label>
+                            <label class="field"><span>Per hour ($)</span><InputNumber @bind-Value="_type.PerHour" /></label>
+                            <label class="field"><span>Per kilometer ($)</span><InputNumber @bind-Value="_type.PerKilometer" /></label>
+                            <label class="field"><span>Per stop ($)</span><InputNumber @bind-Value="_type.PerStop" /></label>
+                        </div>
+                    </fieldset>
+                        </div>
+                        @if(!Inline){<button class="primary-button" @onclick="SaveType">Save type</button>}</div>
+                    </div>
+                    }
+                }
+                else
+                {
+                    <div class="catalog-layout"><div><div class="planning-tools"><button class="outline-button" @onclick="NewUnit">+ New unit</button><label class="field"><span>Filter terminal / ID</span><input @bind="_filter" @bind:event="oninput" /></label></div><div class="manifest-table-wrap catalog-table"><table class="manifest-table"><thead><tr><th>Unit / terminal</th><th>Type</th><th>Status</th></tr></thead><tbody>
+                        @foreach (var unit in _catalog.Units.Where(x => $"{x.Id} {x.Terminal}".Contains(_filter, StringComparison.OrdinalIgnoreCase))) { <EditGridRow Disabled="@(_busy || !_loaded)" OnEdit="()=>EditUnit(unit)"><td><strong>@unit.Id</strong><small>@unit.Terminal</small></td><td>@unit.TypeCode</td><td>@(unit.Available ? "Available" : "Unavailable")</td></EditGridRow> }
+                    </tbody></table></div></div><div class="catalog-form"><h3>@(_existingUnit ? "Edit unit" : "New unit")</h3><div class="editor-grid">
+                        <label class="field"><span>Unit ID</span><input @bind="_unit.Id" disabled="@_existingUnit" /></label><label class="field"><span>Alias</span><input @bind="_unit.Alias" /></label>
+                        <EquipmentDriverSelect @bind-Value="_unit.DriverId" Terminal="@_unit.Terminal" />
+            <label class="field"><span>Terminal</span><input @bind="_unit.Terminal" /></label><label class="field"><span>Equipment type</span><select @bind="_unit.TypeCode"><option value="">Choose type</option>@if(_existingUnit && !_catalog.Types.Any(t=>t.Code==_unit.TypeCode)){<option value="@_unit.TypeCode" disabled>@_unit.TypeCode (deleted type)</option>}@foreach (var type in _catalog.Types) { <option value="@type.Code">@type.Code</option> }</select></label>
+                        <label class="field"><span>VIN</span><input @bind="_unit.Vin" /></label><label class="field"><span>License plate</span><input @bind="_unit.Plate" /></label><label class="field"><span>Plate state</span><input @bind="_unit.PlateState" /></label>
+                        <label><input type="checkbox" @bind="_unit.Available" /> Available for planning</label>
+                    </div><label class="field"><span>Notes / maintenance</span><textarea @bind="_unit.Notes"></textarea></label><button class="primary-button" @onclick="SaveUnit">Save unit</button></div></div>
+                }
+                </fieldset>
+            </div><footer class="@(Inline ? "file-format" : "modal-footer")"><span>Optimization uses equipment types as needed. Dispatch assigns individual units; created manifests retain their planned requirements.</span>@if(!Inline){<button class="outline-button" @onclick="Close" disabled="@_busy">Done</button>}</footer>
+        </section>
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public bool Inline { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    private EquipmentCatalogDto _catalog = new([], []);
+    private EquipmentTypeDto _type = new();
+    private EquipmentUnitDto _unit = new();
+    private bool _editingType, _showUnits, _existingType, _existingUnit, _busy, _wasOpen, _loaded;
+    private string? _error, _message;
+    private string _filter = "", _typeSearch = "";
+    private IEnumerable<EquipmentTypeDto> FilteredTypes => _catalog.Types.Where(t => $"{t.Code} {t.Description}".Contains(_typeSearch, StringComparison.OrdinalIgnoreCase));
+    private void CancelType() { _editingType = false; _type = new(); _existingType = false; _error = _message = null; }
+    private Task SearchTypesKey(KeyboardEventArgs e) => e.Key == "Enter" ? Work(Refresh) : Task.CompletedTask;
+    protected override async Task OnParametersSetAsync()
+    {
+        if (IsOpen && !_wasOpen) { _wasOpen = true; await Work(Refresh); }
+        if (!IsOpen) _wasOpen = false;
+    }
+    private async Task Refresh() { _catalog = await Http.GetFromJsonAsync<EquipmentCatalogDto>("api/v1/routing/equipment") ?? new([], []); _loaded = true; }
+    private void NewType() { _type = new(); _existingType = false; _editingType = true; _error = _message = null; }
+    private void NewUnit() { _unit = new(); _existingUnit = false; }
+    private static T Copy<T>(T item) => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(item))!;
+    private void EditType(EquipmentTypeDto item) { _type = Copy(item); _existingType = true; _editingType = true; _error = _message = null; }
+    private void EditUnit(EquipmentUnitDto item) { _unit = Copy(item); _existingUnit = true; }
+    private async Task Put<T>(string path, T value)
+    {
+        using var response = await Http.PutAsJsonAsync("api/v1/routing/equipment/" + path, value);
+        if (!response.IsSuccessStatusCode) throw new InvalidOperationException(response.StatusCode == System.Net.HttpStatusCode.BadRequest ? (await response.Content.ReadFromJsonAsync<ApiErrorDto>())?.Error : $"Equipment could not be saved ({(int)response.StatusCode}).");
+    }
+    private Task DeleteType() => Work(async () =>
+    {
+        using var response = await Http.DeleteAsync($"api/v1/routing/equipment/types?code={Uri.EscapeDataString(_type.Code)}&revision={_type.Revision}");
+        await ApiResponse.Check(response);
+        await Refresh();
+        CancelType();
+        _message = "Equipment type deleted.";
+    });
+    private Task SaveType() => Work(async () => { _type.Validate(); EquipmentRoutingProfiles.Validate(_type.RoutingProfile); if (!_existingType && _catalog.Types.Any(x => x.Code == _type.Code.Trim())) throw new FormatException("That type already exists. Select Edit instead."); await Put("types", _type); await Refresh(); _type=Copy(_catalog.Types.Single(t=>t.Code==_type.Code.Trim())); _existingType = true; _editingType = false; _message = "Equipment type saved."; });
+    private Task SaveUnit() => Work(async () => { _unit.Validate(); if (!_existingUnit && _catalog.Units.Any(x => x.Id == _unit.Id.Trim())) throw new FormatException("That unit already exists. Select Edit instead."); await Put("units", _unit); await Refresh(); _unit=Copy(_catalog.Units.Single(u=>u.Id==_unit.Id.Trim())); _existingUnit = true; _message = "Equipment unit saved."; });
+    private Task LoadSamples() => Work(async () =>
+    {
+        var sample = await Http.GetFromJsonAsync<EquipmentCatalogDto>("samples/equipment-catalog.json") ?? throw new FormatException("Sample equipment is unavailable.");
+        using var response = await Http.PostAsJsonAsync("api/v1/routing/equipment/import", sample);
+        if (!response.IsSuccessStatusCode) throw new InvalidOperationException("Samples could not be saved. The import was not committed.");
+        await Refresh(); _message = "Spreadsheet samples added. Existing records were kept.";
+    });
+    private async Task Work(Func<Task> action)
+    {
+        if (_busy) return; _busy = true; _error = _message = null;
+        try { await action(); } catch (FormatException ex) { _error = ex.Message; }
+        catch (Exception ex) { _error = $"{ex.Message} If the catalog is unavailable, check that the equipment database migration has been applied."; }
+        finally { _busy = false; }
+    }
+    private Task Close() => OnClose.InvokeAsync();
+}

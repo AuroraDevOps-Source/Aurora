@@ -6,8 +6,10 @@ namespace Aurora.Contracts;
 // costs are dollars per mile. Supplied cube is independent of L x W x H.
 public sealed class EquipmentTypeTemplate
 {
+    public long Revision {get;set;}
     public string Code {get;set;}="";
     public string Description {get;set;}="";
+    public string? RoutingProfile {get;set;}
     public decimal? PerMile {get;set;}
     public decimal? InteriorLength {get;set;}
     public decimal? InteriorWidth {get;set;}
@@ -23,6 +25,10 @@ public sealed class EquipmentTypeTemplate
     public int? Axles {get;set;}
     public string FreightType {get;set;}="";
     public string LoadingAccess {get;set;}="";
+    // Older reference profiles predate explicit PTV selection. Preserve their routing behavior.
+    public string Profile()=>RoutingProfile ?? (Description.Contains("Trailer",StringComparison.OrdinalIgnoreCase)
+        ? "USA_8_SEMITRAILER_5AXLE" : Description.Contains("VAN TRANSIT",StringComparison.OrdinalIgnoreCase)
+        ? "USA_1_PICKUP" : "USA_5_DELIVERY");
     public EquipmentTypeTemplate Copy()=>(EquipmentTypeTemplate)MemberwiseClone();
     public static readonly string[] DimensionFields=["EH_LENGTH","EH_WIDTH","EH_HEIGHT","EH_INT_LENGTH","EH_INT_WIDTH","EH_INT_HEIGHT"];
     public Dictionary<string,string?> Fields(bool novaPrecision=false)
@@ -46,10 +52,17 @@ public sealed class EquipmentTypeTemplate
     }
     public void Validate()
     {
-        if(string.IsNullOrWhiteSpace(Code)||Code.Length>80||string.IsNullOrWhiteSpace(Description)||Description.Length>200)throw new FormatException("Select a valid equipment type profile.");
+        if(string.IsNullOrWhiteSpace(Code)||Code.Length>80||string.IsNullOrWhiteSpace(Description)||Description.Length>200)throw new FormatException("Enter a type code (up to 80 characters) and description (up to 200 characters).");
+        EquipmentRoutingProfiles.Validate(Profile());
         if(new[]{PerMile,InteriorLength,InteriorWidth,InteriorHeight,Cubes,ExteriorLength,ExteriorWidth,ExteriorHeight,LengthWithPower,EmptyWeight,Payload}.Any(n=>n is <0 or >99999999))throw new FormatException("Equipment dimensions, capacities and costs must be nonnegative and within supported limits.");
         if(Axles is <1||Cubes is {} cube&&cube!=decimal.Truncate(cube))throw new FormatException("Axles must be positive and cubic capacity must be a whole number.");
         if(new[]{VehicleClass,FreightType,LoadingAccess}.Any(v=>v is null||v.Length>200))throw new FormatException("Equipment details must be at most 200 characters.");
+    }
+    public void ValidateForPlanning()
+    {
+        Validate();
+        if(Payload is not >0 || Cubes is not >0 || PerMile is null)
+            throw new FormatException("Enter positive payload and cubic capacities and a cost per mile; zero cost is allowed.");
     }
     public void RestoreExactDimensions(Dictionary<string,string?> fields)
     {

@@ -3,7 +3,7 @@
 
 <section class="route-timeline" aria-label="Route timeline">
     <header class="timeline-heading">
-        <div><span class="eyebrow">THE DAY AT A GLANCE</span><h2>Route timeline</h2><p>@Routes.Count trucks · @Routes.Sum(r => r.ManifestStops) stops · planned schedule</p></div>
+        <div><span class="eyebrow">THE DAY AT A GLANCE</span><h2>Route timeline</h2><p>@Routes.Count routes · @Routes.Sum(r => r.ManifestStops) stops · planned schedule</p></div>
         <label class="zoom-control">Scale <select @bind="_scale"><option value="1">Fit</option><option value="2">2×</option><option value="4">4×</option></select></label>
     </header>
     <div class="timeline-legend"><span><i class="travel"></i>Between stops</span><span><i class="stop"></i>At customer</span><span><i class="depot"></i>At terminal</span><span><i class="overtime-key"></i>Over shift</span></div>
@@ -16,7 +16,7 @@
         <p class="timeline-date">@start.ToString("ddd, MMM d", CultureInfo.InvariantCulture)@((end.Date != start.Date) ? $" – {end:ddd, MMM d}" : "") <span>· UTC@(start.ToString("zzz"))</span></p>
         <div class="timeline-scroll" tabindex="0" role="region" aria-label="Scrollable fleet schedule">
             <div class="timeline-canvas" style="min-width:@(Math.Max(620, _scale * 620))px">
-                <div class="timeline-axis"><span class="axis-label">TRUCK</span><div class="axis-track">
+                <div class="timeline-axis"><span class="axis-label">ROUTE</span><div class="axis-track">
                     @for (var i = 0; i <= 4; i++)
                     {
                         var tick = start.AddTicks((end - start).Ticks * i / 4);
@@ -26,7 +26,7 @@
                 @foreach (var row in _rows)
                 {
                     <div class="timeline-row @(_selectedVehicle == row.Route.Vehicle ? "selected" : "")">
-                        <button class="truck-label" @onclick="() => Select(row, null)"><strong>@row.Route.Vehicle</strong><small>@row.Route.ManifestStops stops · @Duration(row.Route.EstimatedSeconds)</small>@if(row.Overtime > 0){<small class="row-overtime">+@row.Overtime min over shift</small>}</button>
+                        <button class="truck-label" @onclick="() => Select(row, null)"><strong>@(SourceJson is null?row.Route.Vehicle:TypeFleetPlanning.Label(RoutingInput.Parse(SourceJson),row.Route.Vehicle))</strong><small>@row.Route.ManifestStops stops · @Duration(row.Route.EstimatedSeconds)</small>@if(row.Overtime > 0){<small class="row-overtime">+@row.Overtime min over shift</small>}</button>
                         <div class="row-track">
                             <div class="track-grid" aria-hidden="true"></div>
                             @if (row.ShiftEnd is { } shift && row.Route.Return is { } returned && returned > shift)

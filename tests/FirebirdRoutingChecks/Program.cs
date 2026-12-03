@@ -28,7 +28,7 @@ Check(DataRequirements.Fleet("MHT",true,null,null,null,20000,1700).Single().Acti
 Check(DataRequirements.Fleet("",false,null,null,null,0,null).Select(i=>i.Code).SequenceEqual(new[]{"fleet-terminal","fleet-weight","fleet-cubes"}), "fleet shows each missing planning requirement without duplicate depot errors");
 Check(DataRequirements.Fleet("UNKNOWN",false,null,null,null,20000,1700).Single().Code=="unknown-terminal", "unknown fleet terminal is distinguished from missing coordinates");
 Check(DataRequirements.Fleet("MHT",true,"14 LIBERTY DRIVE","LONDONDERRY","03053",20000,1700).Length==0, "fleet with terminal address and capacities needs no stored coordinates for its issue indicator");
-Check(DataRequirements.Order(1,1,"MHT",true).Length==0, "missing delivery coordinates are resolved during planning instead of flagged as an order issue");
+Check(DataRequirements.Order(1,1,"MHT",true).Single().Code=="order-coordinates", "final deliveries with missing coordinates require correction before planning");
 Check(DataRequirements.Order(2,0,"MHT",true).Single().Code=="delivery-count", "unsupported multiple deliveries are identified");
 Check(DataRequirements.Order(1,0,"MHT",true).Length==0, "ready orders have no issues");
 

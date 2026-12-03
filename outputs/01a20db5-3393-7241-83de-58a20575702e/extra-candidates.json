@@ -1,0 +1,952 @@
+[
+  {
+    "sample_id": "EXTRA-001",
+    "source": {
+      "STOP_ID": 263,
+      "ORDER_ID": 1149,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "SUPERIOR ENERGY SERVICES",
+      "ADDRESS1": "BLDG D",
+      "ADDRESS2": "16610 ALDINE WESTFIELD RD",
+      "ADDRESS3": "",
+      "CITY": "HOUSTON",
+      "STATE": "TX",
+      "ZIP": "77032",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "BLDG D, 16610 ALDINE WESTFIELD RD, HOUSTON, TX, 77032"
+  },
+  {
+    "sample_id": "EXTRA-002",
+    "source": {
+      "STOP_ID": 748,
+      "ORDER_ID": 1367,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "SHELTON KELLER GROUP",
+      "ADDRESS1": "BLDG 4 STE 440/JUAN SOTO",
+      "ADDRESS2": "118 INTERPARK BLVD",
+      "ADDRESS3": "",
+      "CITY": "SAN ANTONIO",
+      "STATE": "TX",
+      "ZIP": "78216",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "BLDG 4 STE 440/JUAN SOTO, 118 INTERPARK BLVD, SAN ANTONIO, TX, 78216"
+  },
+  {
+    "sample_id": "EXTRA-003",
+    "source": {
+      "STOP_ID": 267,
+      "ORDER_ID": 1151,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "SUN COUNTRY AIRLINES",
+      "ADDRESS1": "BLDG 3 STE 124B",
+      "ADDRESS2": "301 INTERMODAL PKWY",
+      "ADDRESS3": "",
+      "CITY": "HASLET",
+      "STATE": "TX",
+      "ZIP": "76052",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "BLDG 3 STE 124B, 301 INTERMODAL PKWY, HASLET, TX, 76052"
+  },
+  {
+    "sample_id": "EXTRA-004",
+    "source": {
+      "STOP_ID": 305,
+      "ORDER_ID": 1170,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "SPI LAPORTE",
+      "ADDRESS1": "BLDG 2 DOOR 24",
+      "ADDRESS2": "359 PIKE CT STE 200",
+      "ADDRESS3": "",
+      "CITY": "LA PORTE",
+      "STATE": "TX",
+      "ZIP": "77571",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "BLDG 2 DOOR 24, 359 PIKE CT STE 200, LA PORTE, TX, 77571"
+  },
+  {
+    "sample_id": "EXTRA-005",
+    "source": {
+      "STOP_ID": 495,
+      "ORDER_ID": 1265,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "SOUTHLAND INDUSTRIES",
+      "ADDRESS1": "BLDG 4",
+      "ADDRESS2": "4201 NORTHERN CROSS BLVD",
+      "ADDRESS3": "",
+      "CITY": "HALTOM CITY",
+      "STATE": "TX",
+      "ZIP": "76117",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "BLDG 4, 4201 NORTHERN CROSS BLVD, HALTOM CITY, TX, 76117"
+  },
+  {
+    "sample_id": "EXTRA-006",
+    "source": {
+      "STOP_ID": 3098,
+      "ORDER_ID": 2540,
+      "PRO": 3726912,
+      "STOP_TYPE": "P",
+      "NAME": "FORWARD AIR",
+      "ADDRESS1": "PO BOX 1624",
+      "ADDRESS2": null,
+      "ADDRESS3": null,
+      "CITY": "GREENEVILLE",
+      "STATE": "TN",
+      "ZIP": "37744",
+      "COUNTRY": "US",
+      "ERROR_FLAG": null
+    },
+    "query": "PO BOX 1624, GREENEVILLE, TN, 37744, US"
+  },
+  {
+    "sample_id": "EXTRA-007",
+    "source": {
+      "STOP_ID": 66,
+      "ORDER_ID": 1043,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "D2L Products LLC",
+      "ADDRESS1": "PO Box 2052",
+      "ADDRESS2": "",
+      "ADDRESS3": "",
+      "CITY": "COLLEYVILLE",
+      "STATE": "TX",
+      "ZIP": "76034",
+      "COUNTRY": "US",
+      "ERROR_FLAG": ""
+    },
+    "query": "PO Box 2052, COLLEYVILLE, TX, 76034, US"
+  },
+  {
+    "sample_id": "EXTRA-008",
+    "source": {
+      "STOP_ID": 70,
+      "ORDER_ID": 1045,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "Nationwide Transportation",
+      "ADDRESS1": "PO Box 3190",
+      "ADDRESS2": "",
+      "ADDRESS3": "",
+      "CITY": "SHAWNEE MISSION",
+      "STATE": "KS",
+      "ZIP": "66203",
+      "COUNTRY": "US",
+      "ERROR_FLAG": ""
+    },
+    "query": "PO Box 3190, SHAWNEE MISSION, KS, 66203, US"
+  },
+  {
+    "sample_id": "EXTRA-009",
+    "source": {
+      "STOP_ID": 773,
+      "ORDER_ID": 1378,
+      "PRO": 0,
+      "STOP_TYPE": "P",
+      "NAME": "Btx Global Logistics",
+      "ADDRESS1": "PO Box 853",
+      "ADDRESS2": "",
+      "ADDRESS3": "",
+      "CITY": "SHELTON",
+      "STATE": "CT",
+      "ZIP": "06484",
+      "COUNTRY": "US",
+      "ERROR_FLAG": ""
+    },
+    "query": "PO Box 853, SHELTON, CT, 06484, US"
+  },
+  {
+    "sample_id": "EXTRA-010",
+    "source": {
+      "STOP_ID": 463,
+      "ORDER_ID": 1249,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "IRRIGATION STATION",
+      "ADDRESS1": "IRSSANN 2207",
+      "ADDRESS2": "12902 DELIVERY",
+      "ADDRESS3": "",
+      "CITY": "SAN ANTONIO",
+      "STATE": "TX",
+      "ZIP": "78247",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "IRSSANN 2207, 12902 DELIVERY, SAN ANTONIO, TX, 78247"
+  },
+  {
+    "sample_id": "EXTRA-011",
+    "source": {
+      "STOP_ID": 1282,
+      "ORDER_ID": 1629,
+      "PRO": 0,
+      "STOP_TYPE": "P",
+      "NAME": "UNITED AIRLINES",
+      "ADDRESS1": "UNITED AIRLINES",
+      "ADDRESS2": "3400 SPIRIT OF TEXAS DRIVE",
+      "ADDRESS3": "",
+      "CITY": "AUSTIN",
+      "STATE": "TX",
+      "ZIP": "78719",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "UNITED AIRLINES, 3400 SPIRIT OF TEXAS DRIVE, AUSTIN, TX, 78719"
+  },
+  {
+    "sample_id": "EXTRA-012",
+    "source": {
+      "STOP_ID": 357,
+      "ORDER_ID": 1196,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "IM THE CHEF TOO",
+      "ADDRESS1": "STE 100",
+      "ADDRESS2": "600 NORTHPARK CENTRAL DR",
+      "ADDRESS3": "",
+      "CITY": "HOUSTON",
+      "STATE": "TX",
+      "ZIP": "77073",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "STE 100, 600 NORTHPARK CENTRAL DR, HOUSTON, TX, 77073"
+  },
+  {
+    "sample_id": "EXTRA-013",
+    "source": {
+      "STOP_ID": 433,
+      "ORDER_ID": 1234,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "HARVEST ROASTING SCOOTERS COF",
+      "ADDRESS1": "STE 200",
+      "ADDRESS2": "3100 N STATE HIGHWAY 161",
+      "ADDRESS3": "",
+      "CITY": "GRAND PRAIRIE",
+      "STATE": "TX",
+      "ZIP": "75050",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "STE 200, 3100 N STATE HIGHWAY 161, GRAND PRAIRIE, TX, 75050"
+  },
+  {
+    "sample_id": "EXTRA-014",
+    "source": {
+      "STOP_ID": 449,
+      "ORDER_ID": 1242,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "AAR COMPONENT SERVICES",
+      "ADDRESS1": "GRAND PRAIRIE INC",
+      "ADDRESS2": "1038 SANTERRE ST",
+      "ADDRESS3": "",
+      "CITY": "GRAND PRAIRIE",
+      "STATE": "TX",
+      "ZIP": "75050",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "GRAND PRAIRIE INC, 1038 SANTERRE ST, GRAND PRAIRIE, TX, 75050"
+  },
+  {
+    "sample_id": "EXTRA-015",
+    "source": {
+      "STOP_ID": 311,
+      "ORDER_ID": 1173,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "AMAZON.COM SERVICES LLC HOU5",
+      "ADDRESS1": "C/O THE UPS STORE 6872 V.TAYLO",
+      "ADDRESS2": "22720 MORTON RANCH RD STE 160",
+      "ADDRESS3": "",
+      "CITY": "KATY",
+      "STATE": "TX",
+      "ZIP": "77449",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "C/O THE UPS STORE 6872 V.TAYLO, 22720 MORTON RANCH RD STE 160, KATY, TX, 77449"
+  },
+  {
+    "sample_id": "EXTRA-016",
+    "source": {
+      "STOP_ID": 1689,
+      "ORDER_ID": 1834,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "ELKHART BRASS MANUFACTURING CO",
+      "ADDRESS1": "DBA SAFE FLEET MIRRORS",
+      "ADDRESS2": "319 ROSKE DR",
+      "ADDRESS3": "",
+      "CITY": "ELKHART",
+      "STATE": "IN",
+      "ZIP": "46516",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "DBA SAFE FLEET MIRRORS, 319 ROSKE DR, ELKHART, IN, 46516"
+  },
+  {
+    "sample_id": "EXTRA-017",
+    "source": {
+      "STOP_ID": 5,
+      "ORDER_ID": 1002,
+      "PRO": 1002,
+      "STOP_TYPE": "P",
+      "NAME": "ABCO INTL FREIGHT USA INC- SAT",
+      "ADDRESS1": "SAT  BILLING",
+      "ADDRESS2": "9060 TELSTAR AVE STE 222",
+      "ADDRESS3": "",
+      "CITY": "EL MONTE",
+      "STATE": "CA",
+      "ZIP": "91731",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "SAT  BILLING, 9060 TELSTAR AVE STE 222, EL MONTE, CA, 91731"
+  },
+  {
+    "sample_id": "EXTRA-018",
+    "source": {
+      "STOP_ID": 511,
+      "ORDER_ID": 1273,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "UNIV HEALTH SYSTEM 510 7150",
+      "ADDRESS1": "PLAY",
+      "ADDRESS2": "4502 MEDICAL DR",
+      "ADDRESS3": "",
+      "CITY": "SAN ANTONIO",
+      "STATE": "TX",
+      "ZIP": "78229",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "PLAY, 4502 MEDICAL DR, SAN ANTONIO, TX, 78229"
+  },
+  {
+    "sample_id": "EXTRA-019",
+    "source": {
+      "STOP_ID": 1000,
+      "ORDER_ID": 1488,
+      "PRO": 0,
+      "STOP_TYPE": "P",
+      "NAME": "CISCO SYSTEMS, INC. (DLS)",
+      "ADDRESS1": "FLEX - STE 200 DOCK DOOR E22",
+      "ADDRESS2": "9500 METRIC BLVD",
+      "ADDRESS3": "",
+      "CITY": "AUSTIN",
+      "STATE": "TX",
+      "ZIP": "78758",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "FLEX - STE 200 DOCK DOOR E22, 9500 METRIC BLVD, AUSTIN, TX, 78758"
+  },
+  {
+    "sample_id": "EXTRA-020",
+    "source": {
+      "STOP_ID": 74,
+      "ORDER_ID": 1047,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "EXPEDITORS INTL / IAH - IAH",
+      "ADDRESS1": "IAH BILLING",
+      "ADDRESS2": "18255 HUMBLE PARKWY",
+      "ADDRESS3": "",
+      "CITY": "HUMBLE",
+      "STATE": "TX",
+      "ZIP": "77338",
+      "COUNTRY": "US",
+      "ERROR_FLAG": ""
+    },
+    "query": "IAH BILLING, 18255 HUMBLE PARKWY, HUMBLE, TX, 77338, US"
+  },
+  {
+    "sample_id": "EXTRA-021",
+    "source": {
+      "STOP_ID": 2,
+      "ORDER_ID": 1000,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "B C LOGISTICS - SAT",
+      "ADDRESS1": "AMA BILLING",
+      "ADDRESS2": "4405 E. Baseline RD, STE.114",
+      "ADDRESS3": "",
+      "CITY": "PHOENIX",
+      "STATE": "AZ",
+      "ZIP": "85042",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "AMA BILLING, 4405 E. Baseline RD, STE.114, PHOENIX, AZ, 85042"
+  },
+  {
+    "sample_id": "EXTRA-022",
+    "source": {
+      "STOP_ID": 831,
+      "ORDER_ID": 1404,
+      "PRO": 1404,
+      "STOP_TYPE": "D",
+      "NAME": "SUN 'N FUN AEROSPACE EXPO",
+      "ADDRESS1": "MAGNIX USA INC BOOTH#MD-2D",
+      "ADDRESS2": "4175 MEDULLA RD",
+      "ADDRESS3": "",
+      "CITY": "LAKELAND",
+      "STATE": "FL",
+      "ZIP": "33811",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "MAGNIX USA INC BOOTH#MD-2D, 4175 MEDULLA RD, LAKELAND, FL, 33811"
+  },
+  {
+    "sample_id": "EXTRA-023",
+    "source": {
+      "STOP_ID": 1501,
+      "ORDER_ID": 1739,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "COSTCO",
+      "ADDRESS1": "2201A N INTERSTATE 35",
+      "ADDRESS2": "1385 GEORGETOWN",
+      "ADDRESS3": "",
+      "CITY": "GEORGETOWN",
+      "STATE": "TX",
+      "ZIP": "78626",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "2201A N INTERSTATE 35, 1385 GEORGETOWN, GEORGETOWN, TX, 78626"
+  },
+  {
+    "sample_id": "EXTRA-024",
+    "source": {
+      "STOP_ID": 473,
+      "ORDER_ID": 1254,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "TEXAS MEAT PACKERS PFP ENT",
+      "ADDRESS1": "ATTN PRISCILLA RUAN",
+      "ADDRESS2": "8905 FORUM WAY",
+      "ADDRESS3": "",
+      "CITY": "FORT WORTH",
+      "STATE": "TX",
+      "ZIP": "76140",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "ATTN PRISCILLA RUAN, 8905 FORUM WAY, FORT WORTH, TX, 76140"
+  },
+  {
+    "sample_id": "EXTRA-025",
+    "source": {
+      "STOP_ID": 656,
+      "ORDER_ID": 1327,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "ALCON ASPEX MANUFACTURING",
+      "ADDRESS1": "DOCK DOOR 20",
+      "ADDRESS2": "6500 WILL ROGERS BLVD",
+      "ADDRESS3": "",
+      "CITY": "FORT WORTH",
+      "STATE": "TX",
+      "ZIP": "76134",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "DOCK DOOR 20, 6500 WILL ROGERS BLVD, FORT WORTH, TX, 76134"
+  },
+  {
+    "sample_id": "EXTRA-026",
+    "source": {
+      "STOP_ID": 33,
+      "ORDER_ID": 1022,
+      "PRO": 0,
+      "STOP_TYPE": "P",
+      "NAME": "CAF INCORPORATED - SAT",
+      "ADDRESS1": "SAT BILLING",
+      "ADDRESS2": "780 MULLET ROAD SUITE 130",
+      "ADDRESS3": "",
+      "CITY": "CAPE CANAVERAL",
+      "STATE": "FL",
+      "ZIP": "32920",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "SAT BILLING, 780 MULLET ROAD SUITE 130, CAPE CANAVERAL, FL, 32920"
+  },
+  {
+    "sample_id": "EXTRA-027",
+    "source": {
+      "STOP_ID": 327,
+      "ORDER_ID": 1181,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "ABC SUPPLY CO #855",
+      "ADDRESS1": "STE 100",
+      "ADDRESS2": "21803 CYPRESS SLOUGH DR",
+      "ADDRESS3": "",
+      "CITY": "HOUSTON",
+      "STATE": "TX",
+      "ZIP": "77073",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "STE 100, 21803 CYPRESS SLOUGH DR, HOUSTON, TX, 77073"
+  },
+  {
+    "sample_id": "EXTRA-028",
+    "source": {
+      "STOP_ID": 17,
+      "ORDER_ID": 1012,
+      "PRO": 0,
+      "STOP_TYPE": "P",
+      "NAME": "ABCO INTL FREIGHT USA INC- SAT",
+      "ADDRESS1": "SAT  BILLING",
+      "ADDRESS2": "9060 TELSTAR AVE STE 222",
+      "ADDRESS3": "",
+      "CITY": "EL MONTE",
+      "STATE": "CA",
+      "ZIP": "91731",
+      "COUNTRY": "US",
+      "ERROR_FLAG": ""
+    },
+    "query": "SAT  BILLING, 9060 TELSTAR AVE STE 222, EL MONTE, CA, 91731, US"
+  },
+  {
+    "sample_id": "EXTRA-029",
+    "source": {
+      "STOP_ID": 493,
+      "ORDER_ID": 1264,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "PREGIS EVERTEC LLC",
+      "ADDRESS1": "MANDOOR 3",
+      "ADDRESS2": "1131 W BARDIN RD STE 181",
+      "ADDRESS3": "",
+      "CITY": "ARLINGTON",
+      "STATE": "TX",
+      "ZIP": "76017",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "MANDOOR 3, 1131 W BARDIN RD STE 181, ARLINGTON, TX, 76017"
+  },
+  {
+    "sample_id": "EXTRA-030",
+    "source": {
+      "STOP_ID": 1683,
+      "ORDER_ID": 1831,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "ID LOGISTICS",
+      "ADDRESS1": "C/O AGFA CORPORATION",
+      "ADDRESS2": "8725 31 ST STREET",
+      "ADDRESS3": "",
+      "CITY": "SUITE B",
+      "STATE": "WI",
+      "ZIP": "53144",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "C/O AGFA CORPORATION, 8725 31 ST STREET, SUITE B, WI, 53144"
+  },
+  {
+    "sample_id": "EXTRA-031",
+    "source": {
+      "STOP_ID": 1169,
+      "ORDER_ID": 1573,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "GTT COMMUNICATIONS INC.",
+      "ADDRESS1": "11525B STONEHOLLOW DRIVE",
+      "ADDRESS2": "SUITE 255",
+      "ADDRESS3": "",
+      "CITY": "AUSTIN",
+      "STATE": "TX",
+      "ZIP": "78758",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "11525B STONEHOLLOW DRIVE, SUITE 255, AUSTIN, TX, 78758"
+  },
+  {
+    "sample_id": "EXTRA-032",
+    "source": {
+      "STOP_ID": 658,
+      "ORDER_ID": 1328,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "AMAZON FTW2",
+      "ADDRESS1": "C/O GLOBAL PKG SYSTEMS INC",
+      "ADDRESS2": "3501 BIWAY ST",
+      "ADDRESS3": "",
+      "CITY": "FORT WORTH",
+      "STATE": "TX",
+      "ZIP": "76114",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "C/O GLOBAL PKG SYSTEMS INC, 3501 BIWAY ST, FORT WORTH, TX, 76114"
+  },
+  {
+    "sample_id": "EXTRA-033",
+    "source": {
+      "STOP_ID": 252,
+      "ORDER_ID": 1143,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "BRITISH AIRWAY (AUS)",
+      "ADDRESS1": "IAG CARGO, 9400 FREIGHT LANE",
+      "ADDRESS2": "SUITE C",
+      "ADDRESS3": "",
+      "CITY": "AUSTIN",
+      "STATE": "TX",
+      "ZIP": "78719",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "IAG CARGO, 9400 FREIGHT LANE, SUITE C, AUSTIN, TX, 78719"
+  },
+  {
+    "sample_id": "EXTRA-034",
+    "source": {
+      "STOP_ID": 69,
+      "ORDER_ID": 1044,
+      "PRO": 0,
+      "STOP_TYPE": "P",
+      "NAME": "EXPEDITORS INTL / LAX - AMA",
+      "ADDRESS1": "AMA BILLING",
+      "ADDRESS2": "12200 WILKIE AVENUE",
+      "ADDRESS3": "",
+      "CITY": "HAWTHORNE",
+      "STATE": "CA",
+      "ZIP": "90250",
+      "COUNTRY": "US",
+      "ERROR_FLAG": ""
+    },
+    "query": "AMA BILLING, 12200 WILKIE AVENUE, HAWTHORNE, CA, 90250, US"
+  },
+  {
+    "sample_id": "EXTRA-035",
+    "source": {
+      "STOP_ID": 1325,
+      "ORDER_ID": 1651,
+      "PRO": 1651,
+      "STOP_TYPE": "D",
+      "NAME": "PFEIFFER VACUUM INC",
+      "ADDRESS1": "2400FORBES DRIVE",
+      "ADDRESS2": "SUITE 200",
+      "ADDRESS3": "",
+      "CITY": "AUSTIN",
+      "STATE": "TX",
+      "ZIP": "78754",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "2400FORBES DRIVE, SUITE 200, AUSTIN, TX, 78754"
+  },
+  {
+    "sample_id": "EXTRA-036",
+    "source": {
+      "STOP_ID": 664,
+      "ORDER_ID": 1331,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "KTN CHAMBERS COUNTY",
+      "ADDRESS1": "CLT 8-ADALBERTO BRIONES",
+      "ADDRESS2": "1919 S FM 565 RD",
+      "ADDRESS3": "",
+      "CITY": "BAYTOWN",
+      "STATE": "TX",
+      "ZIP": "77523",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "CLT 8-ADALBERTO BRIONES, 1919 S FM 565 RD, BAYTOWN, TX, 77523"
+  },
+  {
+    "sample_id": "EXTRA-037",
+    "source": {
+      "STOP_ID": 18,
+      "ORDER_ID": 1013,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "D2L PRODUCTS LLC - SAT",
+      "ADDRESS1": "SAT BILLING",
+      "ADDRESS2": "P.O. BOX 2052",
+      "ADDRESS3": "",
+      "CITY": "COLLEYVILLE",
+      "STATE": "TX",
+      "ZIP": "76034",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "SAT BILLING, P.O. BOX 2052, COLLEYVILLE, TX, 76034"
+  },
+  {
+    "sample_id": "EXTRA-038",
+    "source": {
+      "STOP_ID": 381,
+      "ORDER_ID": 1208,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "EAST ALDINE MANAGEMENT DISTRIC",
+      "ADDRESS1": "STE 200",
+      "ADDRESS2": "2909 E ALDINE AMPHITHEATRE DR",
+      "ADDRESS3": "",
+      "CITY": "HOUSTON",
+      "STATE": "TX",
+      "ZIP": "77039",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "STE 200, 2909 E ALDINE AMPHITHEATRE DR, HOUSTON, TX, 77039"
+  },
+  {
+    "sample_id": "EXTRA-039",
+    "source": {
+      "STOP_ID": 582,
+      "ORDER_ID": 1290,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "AT&T",
+      "ADDRESS1": "STE 100",
+      "ADDRESS2": "14575 PRESIDIO SQUARE BLVD",
+      "ADDRESS3": "",
+      "CITY": "HOUSTON",
+      "STATE": "TX",
+      "ZIP": "77083",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "STE 100, 14575 PRESIDIO SQUARE BLVD, HOUSTON, TX, 77083"
+  },
+  {
+    "sample_id": "EXTRA-040",
+    "source": {
+      "STOP_ID": 19,
+      "ORDER_ID": 1013,
+      "PRO": 0,
+      "STOP_TYPE": "P",
+      "NAME": "C & D LOGISTICS LTD.-SAT",
+      "ADDRESS1": "SAT BILLING",
+      "ADDRESS2": "20171 92A AVE SUITE 205",
+      "ADDRESS3": "",
+      "CITY": "LANGLEY BRITISH COLUMBIA",
+      "STATE": "CA",
+      "ZIP": "V1M3A5",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "SAT BILLING, 20171 92A AVE SUITE 205, LANGLEY BRITISH COLUMBIA, CA, V1M3A5"
+  },
+  {
+    "sample_id": "EXTRA-041",
+    "source": {
+      "STOP_ID": 771,
+      "ORDER_ID": 1377,
+      "PRO": 0,
+      "STOP_TYPE": "P",
+      "NAME": "FORWARD AIR INC",
+      "ADDRESS1": "XXX",
+      "ADDRESS2": "",
+      "ADDRESS3": "",
+      "CITY": "MIAMI",
+      "STATE": "FL",
+      "ZIP": "33126",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "XXX, MIAMI, FL, 33126"
+  },
+  {
+    "sample_id": "EXTRA-042",
+    "source": {
+      "STOP_ID": 399,
+      "ORDER_ID": 1217,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "SOUTHWEST RESEARCH INSTITUTE",
+      "ADDRESS1": "9503 W COMMERCE ST BLDG 242",
+      "ADDRESS2": "ATTN  B264 - P SCHMITZ PDU",
+      "ADDRESS3": "",
+      "CITY": "SAN ANTONIO",
+      "STATE": "TX",
+      "ZIP": "78227",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "9503 W COMMERCE ST BLDG 242, ATTN  B264 - P SCHMITZ PDU, SAN ANTONIO, TX, 78227"
+  },
+  {
+    "sample_id": "EXTRA-043",
+    "source": {
+      "STOP_ID": 1592,
+      "ORDER_ID": 1784,
+      "PRO": 0,
+      "STOP_TYPE": "P",
+      "NAME": "GRAPHCORE TECHNOLOGIES INC",
+      "ADDRESS1": "6801 RIVER PLACE BLVD BLDG 110",
+      "ADDRESS2": "INNOVATION CENTER COSMOS",
+      "ADDRESS3": "",
+      "CITY": "AUSTIN",
+      "STATE": "TX",
+      "ZIP": "78726",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "6801 RIVER PLACE BLVD BLDG 110, INNOVATION CENTER COSMOS, AUSTIN, TX, 78726"
+  },
+  {
+    "sample_id": "EXTRA-044",
+    "source": {
+      "STOP_ID": 786,
+      "ORDER_ID": 1382,
+      "PRO": 1382,
+      "STOP_TYPE": "P",
+      "NAME": "FORWARD AIR",
+      "ADDRESS1": "XXX",
+      "ADDRESS2": "",
+      "ADDRESS3": "",
+      "CITY": "ORLANDO",
+      "STATE": "FL",
+      "ZIP": "32837",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "XXX, ORLANDO, FL, 32837"
+  },
+  {
+    "sample_id": "EXTRA-045",
+    "source": {
+      "STOP_ID": 588,
+      "ORDER_ID": 1293,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "MEALS ON WHEELS",
+      "ADDRESS1": "5740 AIRPORT FWY",
+      "ADDRESS2": "ATTN  MELISSA PRATT, NUTRI",
+      "ADDRESS3": "",
+      "CITY": "FORT WORTH",
+      "STATE": "TX",
+      "ZIP": "76117",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "5740 AIRPORT FWY, ATTN  MELISSA PRATT, NUTRI, FORT WORTH, TX, 76117"
+  },
+  {
+    "sample_id": "EXTRA-046",
+    "source": {
+      "STOP_ID": 1694,
+      "ORDER_ID": 1835,
+      "PRO": 1835,
+      "STOP_TYPE": "P",
+      "NAME": "LYKES CARTAGE CO INC",
+      "ADDRESS1": "HOLD AND NOTIFY",
+      "ADDRESS2": "",
+      "ADDRESS3": "",
+      "CITY": "JACKSONVILLE",
+      "STATE": "FL",
+      "ZIP": "32218",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "HOLD AND NOTIFY, JACKSONVILLE, FL, 32218"
+  },
+  {
+    "sample_id": "EXTRA-047",
+    "source": {
+      "STOP_ID": 110,
+      "ORDER_ID": 1066,
+      "PRO": 1066,
+      "STOP_TYPE": "P",
+      "NAME": "UNCODED",
+      "ADDRESS1": "..",
+      "ADDRESS2": "",
+      "ADDRESS3": "",
+      "CITY": "COLLEGEVILLE",
+      "STATE": "PA",
+      "ZIP": "19426",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": ".., COLLEGEVILLE, PA, 19426"
+  },
+  {
+    "sample_id": "EXTRA-048",
+    "source": {
+      "STOP_ID": 2813,
+      "ORDER_ID": 2397,
+      "PRO": 3696808,
+      "STOP_TYPE": "D",
+      "NAME": "SEGWAY POWERSPORT",
+      "ADDRESS1": "415A INTERCHANGE ST",
+      "ADDRESS2": null,
+      "ADDRESS3": null,
+      "CITY": "MC KINNEY",
+      "STATE": "TX",
+      "ZIP": "75071",
+      "COUNTRY": "US",
+      "ERROR_FLAG": null
+    },
+    "query": "415A INTERCHANGE ST, MC KINNEY, TX, 75071, US"
+  },
+  {
+    "sample_id": "EXTRA-049",
+    "source": {
+      "STOP_ID": 6416,
+      "ORDER_ID": 4208,
+      "PRO": 3736646,
+      "STOP_TYPE": "P",
+      "NAME": "ALLSTATES WORLDCARGO HEALT",
+      "ADDRESS1": "135 W CENTRAL BLVD",
+      "ADDRESS2": "SUITE 840",
+      "ADDRESS3": null,
+      "CITY": "ORLANDO",
+      "STATE": "FL",
+      "ZIP": null,
+      "COUNTRY": null,
+      "ERROR_FLAG": null
+    },
+    "query": "135 W CENTRAL BLVD, SUITE 840, ORLANDO, FL"
+  },
+  {
+    "sample_id": "EXTRA-050",
+    "source": {
+      "STOP_ID": 437,
+      "ORDER_ID": 1236,
+      "PRO": 0,
+      "STOP_TYPE": "D",
+      "NAME": "MISSION PHARMACAL",
+      "ADDRESS1": "38505 INTERSTATE 10 W BLDG 3",
+      "ADDRESS2": "ATTN  BONNIE W",
+      "ADDRESS3": "",
+      "CITY": "BOERNE",
+      "STATE": "TX",
+      "ZIP": "78006",
+      "COUNTRY": "",
+      "ERROR_FLAG": ""
+    },
+    "query": "38505 INTERSTATE 10 W BLDG 3, ATTN  BONNIE W, BOERNE, TX, 78006"
+  }
+]
