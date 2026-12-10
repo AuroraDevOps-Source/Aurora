@@ -37,10 +37,12 @@ public sealed class NovaImportAddress
         IReadOnlyDictionary<string,NovaImportAddress?>? dailyBillToMatches=null)
     {
         var result=new Dictionary<string,NovaImportAddress>();var messages=new List<string>();
+        draft.BillToAccountNotFound=false;
         foreach(var (part,label,properties) in Parties)
         {
             string Get(int i)=>(string?)typeof(TmsOrder).GetProperty(properties[i])!.GetValue(draft.Order)??"";
             var code=Clean(draft.AccountId(part));
+            if(part=="pickup" && draft.UseArticleTerminalAccounts && code.Length==0)continue;
             if(code.Length==0 && string.IsNullOrWhiteSpace(Get(0)))continue;
             var match=part=="header" && code.Length==0 && draft.DailyReportBillToName is not null && dailyBillToMatches is not null
                 ? dailyBillToMatches.GetValueOrDefault(draft.BillToLookupName().Trim())
@@ -53,8 +55,14 @@ public sealed class NovaImportAddress
                     messages.Add(AmbiguousBillTo);
                     continue;
                 }
+                if(part=="header")
+                {
+                    draft.BillToAccountNotFound=true;
+                    draft.NativeStatusId=NovaDocumentImport.MissingBillToStatus;
+                    messages.Add($"Bill to: no matching Nova account; order status set to {NovaDocumentImport.MissingBillToStatus}.");
+                }
                 messages.Add(part=="header" && string.Equals(draft.DocumentType,"Lykes",StringComparison.OrdinalIgnoreCase) && code.Length>0
-                    ? $"Bill to: printed account {code} was not found in Nova. Verify the account code before creating this order."
+                    ? $"Bill to: printed account {code} was not found in Nova; kept the imported billing details without an account link."
                     : $"{label}: no unique Nova address match; kept the imported address.");
                 continue;
             }

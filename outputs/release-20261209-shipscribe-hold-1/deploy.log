@@ -1,0 +1,14 @@
+sha256:c2b15e4a75945f582980fa4ff6aae5f1cf5f502fabedd89be7ce006acfbbe456
+sha256:ed04c5bbe1906514bbf80240d73314591a2f87e0639db925d2f2265e568cf249
+API and web images built.
+ Container aurora-auth-web Recreate 
+Database dump and configuration backups verified: /opt/aurora-auth/backups/20261209-shipscribe-hold-1
+Migration 0080 applied and verified; existing orders remain unheld.
+DEPLOYED 20261209-shipscribe-hold-1; 12 artifact hashes, public readiness and marker passed; migration 0080 applied; database/FreightOps containers and runtime configuration preserved.
+ Container aurora-auth-api Recreate 
+ Container aurora-auth-web Recreated 
+ Container aurora-auth-api Recreated 
+ Container aurora-auth-api Starting 
+ Container aurora-auth-web Starting 
+ Container aurora-auth-web Started 
+ Container aurora-auth-api Started 

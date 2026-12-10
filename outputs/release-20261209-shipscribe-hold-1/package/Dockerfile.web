@@ -1,0 +1,2 @@
+FROM aurora-auth-web:20261204-waylanders-article-1
+COPY web/ /usr/share/nginx/html/

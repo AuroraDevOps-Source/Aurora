@@ -3,6 +3,9 @@ namespace Aurora.Contracts;
 public sealed class TmsOrder
 {
     public string WorkType {get;set;}="Delivery";
+    public bool Hold {get;set;}
+    public bool Hot {get;set;}
+    public bool AppointmentRequired {get;set;}
     public long? NativeOrderId {get;set;}
 
     public Guid SourceId { get; set; }

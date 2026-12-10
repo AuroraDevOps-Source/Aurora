@@ -1,0 +1,28 @@
+sha256:dc6f8c7906b147911b4f7551e5a008586a487b6305abf08be2268c20d7b14fee
+sha256:e0c915c4067f9f8c477f22847b5d2cde2e6f634bfff9fce6c5cc176f72fc19e7
+API and web images built.
+Database dump and configuration backups verified: /opt/aurora-auth/backups/20261209-optimization-requirements-1
+Migrations 0081, 0082 and 0083 applied and verified; existing orders retain default-false flags.
+ROLLED BACK API and web to their exact prior images.
+Additive routing schema retained for compatibility; no business-data restore was attempted.
+ Container aurora-auth-web Recreate 
+ Container aurora-auth-api Recreate 
+ Container aurora-auth-web Recreated 
+ Container aurora-auth-api Recreated 
+ Container aurora-auth-web Starting 
+ Container aurora-auth-api Starting 
+ Container aurora-auth-web Started 
+ Container aurora-auth-api Started 
+ Container aurora-auth-web Recreate 
+ Container aurora-auth-api Recreate 
+ Container aurora-auth-web Recreated 
+ Container aurora-auth-api Recreated 
+ Container aurora-auth-api Starting 
+ Container aurora-auth-web Starting 
+ Container aurora-auth-web Started 
+ Container aurora-auth-api Started 
+Traceback (most recent call last):
+  File "/opt/aurora-auth/releases/20261209-optimization-requirements-1-deploy.py", line 75, in <module>
+    assert current['Mounts']==old[name]['Mounts'],name+' persistent mounts changed'
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: api persistent mounts changed

@@ -1,0 +1,17 @@
+@if(Info is {} info)
+{
+    <div class="dock-hours-display" title="@info.Summary">
+        <strong>Dock hours</strong> <small>@info.TimeZoneId</small>
+        @if(info.Issue is {} issue){<div class="alert" role="status">@issue</div>}
+        else
+        {
+            @foreach(var window in info.Windows){<div>@Time(window.EarliestStart) – @Time(window.LatestEnd)</div>}
+        }
+        @if(!Compact){<small>@info.Summary</small>}
+    </div>
+}
+@code{
+    [Parameter] public DockHoursInfoDto? Info {get;set;}
+    [Parameter] public bool Compact {get;set;}
+    string Time(DateTimeOffset? value)=>value is null?"":TimeZoneInfo.ConvertTime(value.Value,TimeZoneInfo.FindSystemTimeZoneById(Info!.TimeZoneId)).ToString("MM/dd h:mm tt");
+}

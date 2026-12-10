@@ -102,6 +102,8 @@ public static class OrderDocumentImport
         {
             if (draft.Order is null) throw new FormatException("Order details are required.");
             draft.NativeStatusId=null;
+            draft.BillToAccountNotFound=false; // Only an actual Nova lookup can mark a missing account.
+            draft.UseArticleTerminalAccounts=false; // Never accept account rules from extraction.
             draft.ImportId=null; // Never trust a batch identity supplied by document extraction.
             draft.AddressLookupMessages=[];
             var order = draft.Order;
@@ -172,7 +174,7 @@ public static class OrderDocumentImport
         o.SourceId = Guid.Empty; o.NativeOrderId = null;
         o.CustomerId = null; o.CustomerCode = null; o.ManifestId = null; o.ManifestNumber = null;
         o.PickupNodeId = null; o.DeliverToNodeId = null; o.OptimizationDraftId = null;
-        o.Revision = 0; o.StopNumber = null; o.Status = WorkspaceOrderStatus.Ready;
+        o.Revision = 0; o.StopNumber = null; o.Status = WorkspaceOrderStatus.Ready; o.Hold = false; o.Hot = false; o.AppointmentRequired = false;
         o.UseConsigneeAddress = true;
     }
 

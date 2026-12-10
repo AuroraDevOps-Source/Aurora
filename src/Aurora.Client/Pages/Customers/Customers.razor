@@ -27,6 +27,7 @@
                 </div>
                 <div class="compact-form-actions"><button class="primary-button" @onclick="Save">Save customer</button><button class="outline-button" @onclick="Cancel">Cancel</button></div>
             </fieldset>
+            @if(!_new){<DockHoursEditor @key="item.Id" Code="@item.Code" InitialAddress="@(new DockAddress{Address=item.Address,Address2=item.Address2,City=item.City,State=item.State,PostalCode=item.PostalCode,Country=item.Country})" />}
         </EditPopup>
     }
     @if (_delete is {} deleting)

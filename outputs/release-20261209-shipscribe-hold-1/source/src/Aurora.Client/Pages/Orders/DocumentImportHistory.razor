@@ -1,0 +1,37 @@
+<section class="import-history" aria-labelledby="import-history-heading">
+ <header><div><h2 id="import-history-heading">Recent imports</h2><p>Latest 20 imports for your company</p></div><button class="outline-button" disabled="@(Loading || Busy)" @onclick="OnRefresh">Refresh</button></header>
+ @if(Error is not null){<p class="alert" role="alert">@Error</p>}
+ else if(Loading){<p class="import-history-empty" role="status">Loading recent imports...</p>}
+ else if(Items.Count==0){<div class="import-history-empty"><span class="mdi mdi-history" aria-hidden="true"></span><strong>No imports yet</strong><p>Your converted documents and created order counts will appear here.</p></div>}
+ else {
+  <div class="import-history-scroll"><table>
+   <thead><tr><th>File name</th><th>Date</th><th>Records</th><th>Successful</th><th>Skipped</th><th>Failed</th><th>Status</th></tr></thead>
+   <tbody>
+   @foreach(var item in Items)
+   {
+    <tr @key="item.Id">
+     <td>@(item.FileName=="pasted-orders.txt" ? "Pasted text" : item.FileName)</td>
+     <td>@item.CreatedAt.ToLocalTime().ToString("MMM d, yyyy \u00b7 h:mm tt")</td>
+     <td>@item.ExtractedCount.ToString("N0")</td>
+     <td>@item.CreatedCount.ToString("N0")</td>
+     <td>@(item.SkippedCount?.ToString("N0") ?? "\u2014")</td>
+     <td>@(item.FailedCount?.ToString("N0") ?? "\u2014")</td>
+     <td><span class="import-history-status @HistoryClass(item.Status)">@item.Status</span>
+      @if(item.FailureReason is not null || item.HasOrderFailures || item.FailedCount>0 || item.Status is "Failed" or "Interrupted")
+      {
+       <ImportFailureDetails @key="item" Item="item" />
+      }
+     </td>
+    </tr>
+   }
+  </tbody></table></div>
+ }
+</section>
+@code {
+ [Parameter] public IReadOnlyList<OrderImportHistory> Items {get;set;}=[];
+ [Parameter] public bool Loading {get;set;}
+ [Parameter] public bool Busy {get;set;}
+ [Parameter] public string? Error {get;set;}
+ [Parameter] public EventCallback OnRefresh {get;set;}
+ static string HistoryClass(string status)=>status switch {"Orders created"=>"is-created","Failed" or "Interrupted"=>"is-failed","Converting"=>"is-converting",_=>"is-converted"};
+}

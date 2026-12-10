@@ -8,6 +8,7 @@ using Dapper;
 using Npgsql;
 int count=0;
 void Check(bool ok,string message){if(!ok)throw new Exception(message);count++;}
+ArticleChecks.Run(Check);
 const string billingRules="Prepaid: the shipper is the Bill To. Collect: the consignee is the Bill To.";
 // Exercise the actual packet worker with an authenticated-service failure, bypassing AI indexing.
 var packetType=typeof(OrderDocumentConversion).Assembly.GetType("Aurora.Api.Features.Routing.PacketMapping")!;
@@ -185,14 +186,14 @@ Check(competing.MappingQuestions.Single().Candidates.Length==2 && competing.Bill
 var missingIds=OrderDocumentImport.Parse("""[{"order":{}}]""").Single();
 Check(missingIds.MappingQuestions.Single().Field=="BOL","An absent BOL requires review; a missing PRO does not");
 Check(OrderDocumentImport.Parse("""[{"billOfLading":"42A","order":{}}]""").Single().MappingQuestions.Length==0,"Explicit BOL works with a blank PRO");
-var input=JsonSerializer.Serialize(new[]{new OrderDocumentDraft {ImportId=id,NativeStatusId=999,TagNumber="MCO3706592",ShipmentReference="SHIP-42",HouseAirWaybill="HAWB-42",MasterAirWaybill="MAWB-42",Order=new(){Id="wrong",Reference="invented-bol",Customer="Consignee",Address="123 Main",Pieces=4,Weight=500,SourceId=id,TerminalId=id,ManifestId=id,CustomerId=id,NativeOrderId=42,Status="Dispatched",Revision=12}}});
+var input=JsonSerializer.Serialize(new[]{new OrderDocumentDraft {ImportId=id,NativeStatusId=999,TagNumber="MCO3706592",ShipmentReference="SHIP-42",HouseAirWaybill="HAWB-42",MasterAirWaybill="MAWB-42",Order=new(){Id="wrong",Reference="invented-bol",Customer="Consignee",Address="123 Main",Pieces=4,Weight=500,SourceId=id,TerminalId=id,ManifestId=id,CustomerId=id,NativeOrderId=42,Status="Dispatched",Hold=true,Revision=12}}});
 foreach(var json in new[]{input,JsonSerializer.Serialize(input),JsonSerializer.Serialize("```json\n"+input+"\n```")})
 {
  var draft=OrderDocumentImport.Parse(json).Single();var order=draft.Order;
  Check(draft.ImportId is null && draft.NativeStatusId is null,"Extraction must not assign import history or status identity");
  Check(order.Id=="3706592" && order.TerminalCode=="MCO" && order.Weight==500 && order.Pieces==4 && order.Address=="123 Main","Business data lost");
  Check(order.Reference=="HAWB-42","Use the labeled HAWB for the order reference");
- Check(order.SourceId==Guid.Empty && order.TerminalId is null && order.ManifestId is null && order.CustomerId is null && order.NativeOrderId is null && order.Revision==0 && order.Status==WorkspaceOrderStatus.Ready,"Untrusted ownership/lifecycle leaked");
+ Check(order.SourceId==Guid.Empty && order.TerminalId is null && order.ManifestId is null && order.CustomerId is null && order.NativeOrderId is null && order.Revision==0 && order.Status==WorkspaceOrderStatus.Ready && !order.Hold,"Untrusted ownership/lifecycle leaked");
  Check(draft.NotesWithReferences().Contains("HAWB: HAWB-42") && draft.NotesWithReferences().Contains("Shipment reference: SHIP-42"),"Labeled identifiers lost");
  order.Validate();
 }
@@ -230,6 +231,11 @@ if(Environment.GetEnvironmentVariable("ORDER_IMPORT_TEST_CONNECTION") is {} raw)
 var nativeTenant=new Context(Guid.NewGuid());
 Check(NovaDocumentImport.PostalCode("32801-1234")=="328011234" && NovaDocumentImport.PostalCode("78754 4716")=="787544716" && NovaDocumentImport.PostalCode("K1A 0B1")=="K1A 0B1","ZIP+4 retains all digits within Nova nine-character field; other postal formats are preserved");
 var nativeSource=new Aurora.Integrations.Nova.FirebirdRoutingSource(null!,nativeTenant,Microsoft.Extensions.Options.Options.Create(new Aurora.Integrations.Nova.FirebirdRoutingOptions{Enabled=true,TenantId=nativeTenant.TenantIdOrNull!.Value,SourceKey="test",ConnectionString="test"}));
+MissingBillToChecks.Run(Check,nativeSource.NewRecord("orders"));
+var disabledSource=new Aurora.Integrations.Nova.FirebirdRoutingSource(null!,nativeTenant,Microsoft.Extensions.Options.Options.Create(new Aurora.Integrations.Nova.FirebirdRoutingOptions()));
+var uncheckedBillTo=new OrderDocumentDraft{BillToAccountNotFound=true,NativeStatusId=111,Order=new(){BillTo="Unknown payer"}};
+await disabledSource.ResolveDocumentAddresses([uncheckedBillTo],default);
+Check(!uncheckedBillTo.BillToAccountNotFound && uncheckedBillTo.NativeStatusId==111,"A disabled Nova lookup cannot assert a missing account or change the selected status");
 var lykesHeader=NovaDocumentImport.Build(lykesBill,nativeSource.NewRecord("orders"),110,TimeZoneInfo.Utc).Values["header"];
 Check(lykesHeader["PB_BILL_ID"]=="UPS9001" && lykesHeader["PBNUM"]=="3735721" && lykesHeader["PB_LOCATION"]=="MCO","Lykes native import carries the printed account code, numeric PRO and selected terminal");
 foreach(var alias in new[]{"UNITED STATES","United States of America","usa"," U.S.A. "})

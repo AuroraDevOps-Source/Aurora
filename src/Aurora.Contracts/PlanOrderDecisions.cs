@@ -19,7 +19,7 @@ public static class PlanOrderDecisions
         foreach (var order in RoutingInput.Orders(root))
         {
             var id = RoutingInput.Text(order["id"])!;
-            if (!routed.Contains(id) && Get(root, id) == "") decisions[id] = LeftOff;
+            if (!OrderHot.IsHot(root, id) && !routed.Contains(id) && Get(root, id) == "") decisions[id] = LeftOff;
         }
         return root.ToJsonString();
     }
@@ -41,6 +41,7 @@ public static class PlanOrderDecisions
             throw new FormatException("Choose an order from this plan.");
         if (decision != "" && decision != Excluded && !RoutingInput.Items(root["vehicles"]).Any(v => "truck:" + RoutingInput.Text(v["id"]) == decision))
             throw new FormatException("Choose an available truck.");
+        OrderHot.RequireIncluded(root, orderId, decision);
         root["reporting"] ??= new JsonObject();
         root["reporting"]!["orderDecisions"] ??= new JsonObject();
         var decisions = root["reporting"]!["orderDecisions"]!.AsObject();
@@ -59,6 +60,7 @@ public static class PlanOrderDecisions
             var order = orders.OfType<JsonObject>().SingleOrDefault(o => RoutingInput.Text(o["id"]) == id)
                 ?? throw new FormatException($"Order {id} is no longer in this plan.");
             var decision = RoutingInput.Text(value) ?? "";
+            OrderHot.RequireIncluded(root, id, decision);
             if (decision is Excluded or LeftOff) { ((JsonArray)order.Parent!).Remove(order); orders.Remove(order); continue; }
             if (!decision.StartsWith("truck:", StringComparison.Ordinal)) throw new FormatException($"Invalid assignment for {id}.");
             var truckId = decision[6..];

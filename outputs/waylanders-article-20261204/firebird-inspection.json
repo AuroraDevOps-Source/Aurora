@@ -1,0 +1,19 @@
+{
+    "Computer":  "AURORADC01",
+    "DatabaseExists":  false,
+    "Services":  [
+
+                 ],
+    "Listeners":  [
+
+                  ],
+    "Firewall":  [
+
+                 ],
+    "NetworkProfiles":  [
+                            {
+                                "InterfaceAlias":  "Ethernet",
+                                "NetworkCategory":  2
+                            }
+                        ]
+}

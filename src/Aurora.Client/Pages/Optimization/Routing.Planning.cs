@@ -15,6 +15,9 @@ public partial class Routing
     private Guid? _completedSessionId;
     private bool _workspaceFinished, _savingManifest, _planCancelled, _cancellingPlan;
     private string? _planName;
+    private IReadOnlyList<string> MissingHotOrders => ReviewData.MissingHotOrders;
+    private string? AppointmentIssue(string id)=>_sourceJson is null?null:OrderAppointment.Issue(PlanRoot,id);
+    private bool IsHot(string id) => _sourceJson is not null && OrderHot.IsHot(PlanRoot,id);
     private int AcceptedRoutes => _result?.Routes.Count(r => r.Pros.Count > 0) ?? 0;
     private ReplanManifest[] IncludedManifests => ReviewData.IncludedManifests;
     private string[] UnscheduledManifestOrders => IncludedManifests.SelectMany(m=>m.OrderIds).Where(id=>_result is not null && !_result.Routes.Any(r=>r.Pros.Any(p=>p.ProNumber==id))).ToArray();
@@ -135,7 +138,17 @@ public partial class Routing
                 if (!DebugOptimization)
                 {
                     var best = PlanningCandidateSelection.LeastMiles(_session.Candidates);
-                    if (best is null) { _error = "The search finished without a usable route distance. Reconnect to retry retrieving the result."; return false; }
+                    if (best is null)
+                    {
+                        if (_session.Result is { } incomplete && _session.Candidates.Any(c => c.MissingHotOrders.Length > 0 || c.MissingAppointments.Length > 0))
+                        {
+                            await UsePlan(incomplete,id);
+                            _completedSessionId=null;
+                            _error=MissingHotOrders.Count>0?OrderHot.Message(MissingHotOrders):"A required appointment is missing. Add the appointment and re-optimize before accepting this plan.";
+                        }
+                        else _error = "The search finished without a usable route distance. Reconnect to retry retrieving the result.";
+                        return false;
+                    }
                     _busyLabel = "Applying the plan with the fewest miles…";
                     StateHasChanged();
                     await AcceptCandidate(best.Id);

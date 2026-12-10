@@ -1,0 +1,13 @@
+Migration records: Aurora.Migrations.Scripts.0080_order_routing_hold.sql
+Aurora.Migrations.Scripts.0081_customer_dock_hours.sql
+Aurora.Migrations.Scripts.0082_order_routing_hot.sql
+Aurora.Migrations.Scripts.0083_order_appointment_required.sql
+Application-role schema reads passed.
+health/live 200 
+health/ready 200 
+BUILD_RELEASE.txt 200 20261209-optimization-requirements-1
+
+api running, zero restarts, expected image sha256:dc6f8c7906b147911b4f7551e5a008586a487b6305abf08be2268c20d7b14fee
+web running, zero restarts, expected image sha256:e0c915c4067f9f8c477f22847b5d2cde2e6f634bfff9fce6c5cc176f72fc19e7
+Database and FreightOps containers preserved and running.
+No operational records were created or edited for these checks.

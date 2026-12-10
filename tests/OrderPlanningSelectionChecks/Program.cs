@@ -27,4 +27,6 @@ var otherSource=Order("FB-1");otherSource.SourceId=Guid.NewGuid();Reject(ten[0],
 var manifested=Order("manifested");manifested.ManifestId=Guid.NewGuid();Reject(manifested);
 var reserved=Order("reserved");reserved.OptimizationDraftId=Guid.NewGuid();Reject(reserved);
 var delivered=Order("delivered");delivered.Status="Delivered";Reject(delivered);
+var held=Order("held");held.Hold=true;Reject(held);Reject(ten[0],held);
+held.Hold=false;state.Set([held]);Check(state.Take()!.Orders.Single().Id==held.Id,"Clearing Hold restores selection eligibility");
 Console.WriteLine("Order planning selection checks passed: exact ten orders, terminal, one-time handoff, duplicate IDs, empty/mixed/unavailable selections.");

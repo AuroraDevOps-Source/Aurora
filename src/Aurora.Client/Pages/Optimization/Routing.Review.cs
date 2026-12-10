@@ -6,7 +6,7 @@ public partial class Routing
 {
     private sealed record ReviewSnapshot(string? SourceJson, OptimizationResultDto? Result,
         ReplanManifest[] IncludedManifests, IReadOnlyList<DroppedOrderDto> LeftOffOrders,
-        IReadOnlyList<string> UnscheduledPins);
+        IReadOnlyList<string> UnscheduledPins, IReadOnlyList<string> MissingHotOrders);
 
     private ReviewSnapshot? _reviewData;
     private ReviewSnapshot ReviewData
@@ -19,7 +19,8 @@ public partial class Routing
                 _reviewData = new(_sourceJson, _result,
                     _sourceJson is null ? [] : ManifestReplanning.Included(_sourceJson),
                     _sourceJson is null || _result is null ? [] : PlannerLeftOff.Read(_sourceJson, _result),
-                    _sourceJson is null || _result is null ? [] : PlanOrderDecisions.UnscheduledPins(_sourceJson, _result));
+                    _sourceJson is null || _result is null ? [] : PlanOrderDecisions.UnscheduledPins(_sourceJson, _result),
+                    _sourceJson is null || _result is null ? [] : OrderHot.Missing(_sourceJson, _result.Routes));
             return _reviewData;
         }
     }

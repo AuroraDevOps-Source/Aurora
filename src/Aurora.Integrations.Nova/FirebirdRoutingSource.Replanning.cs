@@ -80,6 +80,7 @@ public sealed partial class FirebirdRoutingSource
         var rows=(await db.QueryAsync<SourceOrder>(new CommandDefinition("""
             SELECT h.PB_ID AS NativeId,h.PBNUM AS Pro,TRIM(h.PB_LOCATION) AS Terminal,TRIM(s.OPS_ACCTID) AS CustomerCode,h.PBTPIECE AS Pieces,h.PBTWEIGH AS Weight,h.PB_TTL_CUBE AS Cube,h.PBBOL AS Reference,
                 s.OPS_STOP_ID AS StopId,TRIM(s.OPS_TYPE) AS StopKind,s.OPS_NAME AS Customer,s.OPS_ADDR1 AS Address,s.OPS_CITY AS City,s.OPS_STATE AS State,s.OPS_ZIP AS PostalCode,
+                s.OPS_ADDR2 AS Address2,s.OPS_ADDR3 AS Address3,s.OPS_COUNTRY AS Country,
                 s.OPS_LATITUDE AS Latitude,s.OPS_LONGITUDE AS Longitude,s.OPS_APPT_LOW AS AppointmentFrom,s.OPS_APPT_HIGH AS AppointmentTo
             FROM OPS_STOP_REC r JOIN OPS_MANIFEST_STOPS l ON l.OSM_STOP_ID=r.OPS_STOP_ID
             JOIN OPS_STOP_REC s ON s.OPS_STOP_ID=l.OSM_PKUP_DELV_ID JOIN OPS_HEADER h ON h.PB_ID=s.OPS_ORDER_ID

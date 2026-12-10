@@ -9,6 +9,9 @@ public sealed record NovaRecordSummary(long Id, string Number, string Descriptio
     public DateTime? AppointmentTo { get; init; }
     public string TimeZone { get; init; } = "";
     public bool Completed { get; init; }
+    public bool Hold { get; init; }
+    public bool Hot { get; init; }
+    public bool AppointmentRequired { get; init; }
     public string StatusCode { get; init; } = "";
     public double? Latitude { get; init; }
     public double? Longitude { get; init; }
@@ -39,5 +42,15 @@ public sealed record NovaRecordEdit(string Revision, Dictionary<string, Dictiona
 {
     public string[] CoordinateParts { get; init; } = [];
 }
-public sealed record NovaOrderRouting(string? ReceivingTerminal, int Revision);
-public sealed record NovaOrderRoutingEdit(string? ReceivingTerminal, int Revision, string OrderRevision);
+public sealed record NovaOrderRouting(string? ReceivingTerminal, int Revision)
+{
+    public bool Hold {get;init;}
+    public bool Hot {get;init;}
+    public bool AppointmentRequired {get;init;}
+}
+public sealed record NovaOrderRoutingEdit(string? ReceivingTerminal, int Revision, string OrderRevision)
+{
+    public bool? Hold {get;init;}
+    public bool? Hot {get;init;}
+    public bool? AppointmentRequired {get;init;}
+}

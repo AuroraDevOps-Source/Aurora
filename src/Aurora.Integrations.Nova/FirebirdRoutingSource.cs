@@ -19,6 +19,7 @@ public sealed partial class FirebirdRoutingSource(NpgsqlConnectionFactory factor
     private FirebirdRoutingOptions Options => configuration.Value;
     public bool Enabled => Options.Enabled && Options.TenantId != Guid.Empty && tenant.TenantId == Options.TenantId;
     public FirebirdRoutingStatus Status => new(Enabled, Enabled ? Options.ReadyStatus : null);
+    public string DockHoursSourceKey => "nova:" + Options.SourceKey;
     private void RequireEnabled()
     {
         if (!Enabled || string.IsNullOrWhiteSpace(Options.ConnectionString) || string.IsNullOrWhiteSpace(Options.SourceKey))
@@ -63,7 +64,7 @@ public sealed partial class FirebirdRoutingSource(NpgsqlConnectionFactory factor
                 TRIM(h.PB_BILL_ID) AS BillToCode, TRIM(s.OPS_DELIVERY_TERMINAL) AS DestinationTerminal,
                 h.PBTPIECE AS Pieces, h.PBTWEIGH AS Weight, h.PB_TTL_CUBE AS Cube,
                 h.PBBOL AS Reference, s.OPS_STOP_ID AS StopId, TRIM(s.OPS_TYPE) AS StopKind, s.OPS_NAME AS Customer,
-                s.OPS_ADDR1 AS Address, s.OPS_CITY AS City, s.OPS_STATE AS State, s.OPS_ZIP AS PostalCode,
+                s.OPS_ADDR1 AS Address, s.OPS_ADDR2 AS Address2, s.OPS_ADDR3 AS Address3, s.OPS_COUNTRY AS Country, s.OPS_CITY AS City, s.OPS_STATE AS State, s.OPS_ZIP AS PostalCode,
                 s.OPS_LATITUDE AS Latitude, s.OPS_LONGITUDE AS Longitude,
                 s.OPS_APPT_LOW AS AppointmentFrom, s.OPS_APPT_HIGH AS AppointmentTo
             FROM OPS_HEADER h JOIN OPS_STOP_REC s ON s.OPS_ORDER_ID=h.PB_ID
@@ -90,10 +91,11 @@ public sealed partial class FirebirdRoutingSource(NpgsqlConnectionFactory factor
                         WHERE d.tenant_id=@TenantId AND ds.request#>>'{reporting,firebirdSource}'=@SourceKey
                         AND @orderKey=ANY(d.order_ids) AND d.finished_session IS NULL AND d.cancelled_at IS NULL)
                 """,new{tenant.TenantId,Options.SourceKey,id=received.NativeId,terminal=Text(received.Terminal),orderKey=received.Id},tx,cancellationToken:ct));
-        var overrides = (await pg.QueryAsync<OrderRoutingRow>(new CommandDefinition("SELECT order_id AS OrderId,receiving_terminal AS ReceivingTerminal,revision FROM aurora_order_routing WHERE tenant_id=@TenantId AND source_key=@SourceKey",new{tenant.TenantId,Options.SourceKey},tx,cancellationToken:ct))).ToDictionary(r=>r.OrderId);
+        var overrides = (await pg.QueryAsync<OrderRoutingRow>(new CommandDefinition("SELECT order_id AS OrderId,receiving_terminal AS ReceivingTerminal,revision,hold,hot,appointment_required AS AppointmentRequired FROM aurora_order_routing WHERE tenant_id=@TenantId AND source_key=@SourceKey",new{tenant.TenantId,Options.SourceKey},tx,cancellationToken:ct))).ToDictionary(r=>r.OrderId);
         var routed = new List<SourceOrder>();
         foreach(var row in rows)
         {
+            if(overrides.GetValueOrDefault(row.NativeId)?.Hold==true)continue;
             try
             {
                 if(row.StopKind=="D")
@@ -157,6 +159,7 @@ public sealed partial class FirebirdRoutingSource(NpgsqlConnectionFactory factor
                     UseConsigneeAddress = true, ReceivingTerminal=row.ReceivingTerminal, WorkType = row.StopKind=="P"?"Pickup":"Delivery", NativeOrderId=row.NativeId,
                     Customer = Text(row.Customer), Address = Text(row.Address), City = Text(row.City), State = Text(row.State), PostalCode = Text(row.PostalCode),
                     Reference = Text(row.Reference), Pieces = row.Pieces ?? 0, Weight = row.Weight ?? 0, Cube = row.Cube ?? 0,
+                    AppointmentFrom=row.AppointmentFrom is {} apptFrom ? LocalTime(apptFrom) : null, AppointmentTo=row.AppointmentTo is {} apptTo ? LocalTime(apptTo) : null,
                     ScheduledAt = row.AppointmentFrom is { } start ? LocalTime(start) : LocalTime(DateTime.Today)
                 };
                 await pg.ExecuteAsync(new CommandDefinition(NativeSnapshotSql.Upsert, new { tenant.TenantId, source, order.Id, time = order.ScheduledAt.ToUniversalTime(), order.Customer, order.City, terminal = node.Id, json = JsonSerializer.Serialize(order) }, tx, cancellationToken: ct));
@@ -200,12 +203,13 @@ public sealed partial class FirebirdRoutingSource(NpgsqlConnectionFactory factor
                 ["blockBegin"] = LocalTime(start).ToString("O"), ["blockEnd"] = LocalTime(row.AppointmentTo ?? start).ToString("O"), ["confirmed"] = true
             };
             report["customerCode"]=row.CustomerCode;
+            report["address2"]=Text(row.Address2); report["address3"]=Text(row.Address3); report["country"]=Text(row.Country);
             report["nativePlanningState"]=row.PlanningState;
             report["volumeEstimated"]=row.Cube is not >0 && row.PlanningCube is >0;
             report["volumeMissing"]=row.PlanningCube is not >0;
             report["planningCubes"]=row.PlanningCube;
             report["keepTogether"]=row.Policy?.KeepDeliveriesTogether??false;
-            report["destinationKey"]=string.Join("|",new[]{row.StopKind,row.CustomerCode,row.Address,row.City,row.State,row.PostalCode}).Trim().ToUpperInvariant();
+            report["destinationKey"]=string.Join("|",new[]{row.StopKind,row.CustomerCode,row.Address,row.Address2,row.Address3,row.City,row.State,row.PostalCode,row.Country}).Trim().ToUpperInvariant();
             reports[row.Id] = report;
         }
         var startTime = LocalTime(DateTime.Today.AddHours(6));
@@ -238,6 +242,9 @@ public sealed partial class FirebirdRoutingSource(NpgsqlConnectionFactory factor
         public string? Terminal { get; set; }
         public string? Customer { get; set; }
         public string? Address { get; set; }
+        public string? Address2 { get; set; }
+        public string? Address3 { get; set; }
+        public string? Country { get; set; }
         public string? City { get; set; }
         public string? State { get; set; }
         public string? PostalCode { get; set; }

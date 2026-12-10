@@ -93,7 +93,7 @@
      @if(!NativeWorkspace && _editing is null && MappedPro(row)==""){<p class="import-source-hint">Enter the order's Tag or PRO to create it.</p>}
      <section class="import-group"><h3>Order &amp; references</h3><div class="manifest-edit-grid">
       <label class="field">Tag # / Nova PRO<input @bind="row.Draft.TagNumber" @bind:after="()=>TagChanged(row)" maxlength="200" readonly="@(_editing is not null)" /></label>
-      <label class="field">Terminal<select @bind="row.Order.TerminalId"><option value="">Choose terminal</option>@foreach(var terminal in Terminals){<option value="@terminal.Id">@terminal.Code - @terminal.Name</option>}</select></label>
+      <label class="field">Origin terminal<select @bind="row.Order.TerminalId" @bind:after="()=>TerminalChanged(row)"><option value="">Choose terminal (optional)</option>@foreach(var terminal in Terminals){<option value="@terminal.Id">@terminal.Code - @terminal.Name</option>}</select></label>
       @if(NativeWorkspace){<label class="field">Nova status<InputSelect @bind-Value="row.Draft.NativeStatusId"><option value="">Choose status</option>@if(row.Draft.NativeStatusId is {} existingStatus && !Statuses.Any(s=>s.Id==existingStatus)){<option value="@existingStatus">@existingStatus</option>}@foreach(var status in Statuses){<option value="@status.Id">@status.Name</option>}</InputSelect></label>}
       <label class="field">BOL #<input @bind="row.Draft.BillOfLading" @bind:after='()=>ResolveQuestion(row,"BOL",row.Draft.BillOfLading)' maxlength="200" required /></label>
       <label class="field">P.O. #<input @bind="row.Draft.PurchaseOrder" maxlength="80" /></label>
@@ -312,7 +312,6 @@
   var pro=MappedPro(row);
   if (pro.Length==0 && (!NativeWorkspace || !string.IsNullOrWhiteSpace(row.Draft.TagNumber))) return "Missing or invalid PRO";
   if (string.IsNullOrWhiteSpace(row.Draft.BillOfLading)) return "Missing BOL";
-  if (NativeWorkspace && row.Order.TerminalId is null) return "Choose a terminal";
   if (string.IsNullOrWhiteSpace(row.Order.Shipper) && string.IsNullOrWhiteSpace(row.Draft.ShipperAccountId)) return "Missing shipper";
   if (string.IsNullOrWhiteSpace(row.Order.Customer) && string.IsNullOrWhiteSpace(row.Draft.ConsigneeAccountId)) return "Missing consignee";
   return null;
@@ -678,9 +677,20 @@
      only.WeightLb=row.Order.Weight;
      only.CubeFt3??=row.Order.Cube;
     }else if(lines.Length==0 && (row.Order.Pieces!=0 || row.Order.Weight!=0 || row.Order.Cube!=0))InitializeLine(row);
-    row.Draft.NativeStatusId=NativeWorkspace && Statuses.Any(s=>s.Id==NovaDocumentImport.DefaultStatus)?NovaDocumentImport.DefaultStatus:null;
+    row.Draft.NativeStatusId=NativeWorkspace
+        ? row.Draft.BillToAccountNotFound?NovaDocumentImport.MissingBillToStatus
+            : Statuses.Any(s=>s.Id==NovaDocumentImport.DefaultStatus)?NovaDocumentImport.DefaultStatus:null
+        : null;
     if(string.IsNullOrWhiteSpace(row.Draft.TagNumber))row.Draft.TagNumber=row.Order.Id;
     row.Order.TerminalId=Terminals.FirstOrDefault(t=>string.Equals(t.Code,row.Order.TerminalCode,StringComparison.OrdinalIgnoreCase))?.Id;
+    ArticleDocumentAccounts.Apply(row.Draft,Terminals.FirstOrDefault(t=>t.Id==row.Order.TerminalId)?.Code);
+ }
+ async Task TerminalChanged(Row row)
+ {
+  row.Order.TerminalCode=Terminals.FirstOrDefault(t=>t.Id==row.Order.TerminalId)?.Code;
+  if(!row.Draft.UseArticleTerminalAccounts)return;
+  ArticleDocumentAccounts.Apply(row.Draft,row.Order.TerminalCode);
+  await CheckReviewRows([row]);
  }
  Task ReviewChecks()=>CheckReviewRows(null);
  async Task CheckReviewRows(Row[]? arriving)
@@ -727,7 +737,13 @@
     for(var j=0;j<NovaImportAddress.Parties.Length;j++)
     {
      var (part,label,props)=NovaImportAddress.Parties[j];
-     if(draft.EditedAddressParts.Contains(part) || !before[i][j].SequenceEqual(PartyValues(draft,part,props)))continue;
+     if(!before[i][j].SequenceEqual(PartyValues(draft,part,props)))continue;
+     if(part=="header" && NativeWorkspace)
+     {
+      draft.BillToAccountNotFound=found[i].BillToAccountNotFound;
+      if(draft.BillToAccountNotFound)draft.NativeStatusId=NovaDocumentImport.MissingBillToStatus;
+     }
+     if(draft.EditedAddressParts.Contains(part))continue;
      draft.SetAccountId(part,found[i].AccountId(part));
      foreach(var prop in props)SetText(draft.Order,prop,GetText(found[i].Order,prop));
      messages.AddRange(found[i].AddressLookupMessages.Where(m=>m.StartsWith(label+":",StringComparison.Ordinal)));

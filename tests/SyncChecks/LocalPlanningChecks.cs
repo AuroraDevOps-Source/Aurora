@@ -79,5 +79,27 @@ static class LocalPlanningChecks
         catch(FormatException ex)when(ex.Message.Contains("order changed",StringComparison.OrdinalIgnoreCase)){check(true,"local manifest creation rejects an order changed since planning");}
         check((await tms.Manifests(default)).Count==1,"rejected stale result does not create a partial manifest");
         await workspace.CancelDraft(stale.Draft.Id,"local-test",default);
+        var heldOrder=Order("LOCAL-HOLD");heldOrder.Hold=true;await tms.SaveOrder(heldOrder,true,default);
+        heldOrder=(await tms.OrdersById(heldOrder.SourceId,[heldOrder.Id],default)).Single();
+        check(heldOrder.Hold && heldOrder.Status==WorkspaceOrderStatus.Ready,"Hold persists without changing execution status");
+        async Task RejectHold(Func<Task> action,string message)
+        {
+            try{await action();throw new Exception("Held order was accepted: "+message);}
+            catch(FormatException ex)when(ex.Message.Contains("on hold",StringComparison.OrdinalIgnoreCase)){check(true,message);}
+        }
+        await RejectHold(()=>workspace.CreateDraft(new(heldOrder.SourceId,[heldOrder.Id],day),"local-test",default),"A held order cannot start a plan");
+        heldOrder.Hold=false;await tms.SaveOrder(heldOrder,false,default);
+        var holdPlan=await Plan(heldOrder.Id);
+        heldOrder=(await tms.OrdersById(heldOrder.SourceId,[heldOrder.Id],default)).Single();heldOrder.Hold=true;
+        await tms.SaveOrder(heldOrder,false,default);
+        await RejectHold(()=>workspace.ValidateDraft(holdPlan.Draft.Id,"local-test",holdPlan.Request,default),"A hold set after opening a plan prevents optimization");
+        await RejectHold(()=>workspace.Finish(holdPlan.Draft.Id,Guid.NewGuid(),"local-test",Result(holdPlan.Request),default,acceptedRequest:holdPlan.Request),"A hold set after optimization prevents manifest creation");
+        check((await tms.Manifests(default)).Count==1,"A held order creates no partial manifest");
+        await workspace.CancelDraft(holdPlan.Draft.Id,"local-test",default);
+        heldOrder=(await tms.OrdersById(heldOrder.SourceId,[heldOrder.Id],default)).Single();heldOrder.Hold=false;
+        await tms.SaveOrder(heldOrder,false,default);
+        var released=await Plan(heldOrder.Id);
+        check(OrderWorkspace.OrderIds(released.Request).Contains(heldOrder.Id),"Clearing Hold makes the order available to a new plan");
+        await workspace.CancelDraft(released.Draft.Id,"local-test",default);
     }
 }

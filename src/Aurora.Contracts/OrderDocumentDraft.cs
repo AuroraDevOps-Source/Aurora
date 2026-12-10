@@ -10,6 +10,7 @@ public sealed record DocumentLogoCompany(string Name, int Page, string? Address=
 public sealed class OrderDocumentDraft
 {
     public string MappingAccount {get;set;}="";
+    public bool UseArticleTerminalAccounts {get;set;}
     public string? ExtractionError {get;set;}
     public int[] SourcePages {get;set;}=[];
     public string MappingSender {get;set;}="";
@@ -38,6 +39,7 @@ public sealed class OrderDocumentDraft
     public bool IsSpreadsheetImport { get; set; }
     public string[] AddressLookupMessages {get;set;}=[];
     public int? NativeStatusId { get; set; }
+    public bool BillToAccountNotFound { get; set; }
     public TmsOrder Order { get; set; } = new();
     public string TagNumber { get; set; } = "";
     public bool UseReviewedPacketBol {get;set;}

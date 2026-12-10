@@ -21,7 +21,7 @@ public static class QuickUpdate
             throw new FormatException("Quick update needs a successfully completed previous plan.");
 
         var vehicles = Items(request["vehicles"]).ToDictionary(x => Text(x["id"])!);
-        var orders = RoutingInput.Orders(request).ToDictionary(x => Text(x["id"])!);
+        var orders = RoutingInput.Orders(request).Where(o=>PlanningEligibility.Issue(request,Text(o["id"])!) is null).ToDictionary(x => Text(x["id"])!);
         var locations = Items(request["locations"]).ToDictionary(x => Text(x["id"])!);
         var depots = Items(request["depots"]).ToDictionary(x => Text(x["id"])!);
         var routes = new JsonArray();

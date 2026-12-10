@@ -17,6 +17,12 @@ public sealed class TmsStore(NpgsqlConnectionFactory factory, ITenantContext ten
       'Pieces',COALESCE(s.request->'reporting'->'orders'->o.id->'units','0'::jsonb),
       'Notes',COALESCE(s.request->'reporting'->'orders'->o.id->>'specialInstructions','')) || o.details || jsonb_build_object('SourceId',o.source_id,'Id',o.id,'ScheduledAt',o.scheduled_at,
       'UseConsigneeAddress',COALESCE((o.details->>'UseConsigneeAddress')::boolean,s.request#>>'{reporting,firebirdSource}' IS NOT NULL),
+      'Hold',CASE WHEN s.request#>>'{reporting,firebirdSource}' IS NOT NULL THEN COALESCE((SELECT r.hold FROM aurora_order_routing r WHERE r.tenant_id=o.tenant_id
+          AND r.source_key=s.request#>>'{reporting,firebirdSource}' AND o.id IN ('FB-' || r.order_id::text,'FB-P-' || r.order_id::text)),false) ELSE o.routing_hold END,
+      'Hot',CASE WHEN s.request#>>'{reporting,firebirdSource}' IS NOT NULL THEN COALESCE((SELECT r.hot FROM aurora_order_routing r WHERE r.tenant_id=o.tenant_id
+          AND r.source_key=s.request#>>'{reporting,firebirdSource}' AND o.id IN ('FB-' || r.order_id::text,'FB-P-' || r.order_id::text)),false) ELSE o.routing_hot END,
+      'AppointmentRequired',CASE WHEN s.request#>>'{reporting,firebirdSource}' IS NOT NULL THEN COALESCE((SELECT r.appointment_required FROM aurora_order_routing r WHERE r.tenant_id=o.tenant_id
+          AND r.source_key=s.request#>>'{reporting,firebirdSource}' AND o.id IN ('FB-' || r.order_id::text,'FB-P-' || r.order_id::text)),false) ELSE o.routing_appointment_required END,
       'ReceivingTerminal',COALESCE(o.details->>'ReceivingTerminal',(SELECT r.receiving_terminal FROM aurora_order_routing r WHERE r.tenant_id=o.tenant_id
           AND r.source_key=s.request#>>'{reporting,firebirdSource}' AND 'FB-' || r.order_id::text=o.id)),
       'Customer',o.customer,'City',o.city,'Status',o.status,'Revision',o.revision,'TerminalId',COALESCE(o.terminal_id,NULLIF(o.details->>'TerminalId','')::uuid),
@@ -88,7 +94,7 @@ public sealed class TmsStore(NpgsqlConnectionFactory factory, ITenantContext ten
             if(item.Status=="Routed" || item.Status=="Dispatched" || item.Status=="InTransit" || item.Status=="OutForDelivery") throw new FormatException("Assign the order to a manifest to set that status.");
             if(item.TerminalId is {} selectedTerminal)item.TerminalCode=await db.QuerySingleAsync<string>(new CommandDefinition("SELECT code FROM aurora_terminal WHERE tenant_id=@TenantId AND id=@selectedTerminal",new{tenant.TenantId,selectedTerminal},tx,cancellationToken:ct));
             item.SourceId=nova is ILocalPlanningDataSource?await WorkspaceOrderSource.Get(db,tenant.TenantId,item.TerminalCode,tx,ct):await db.ExecuteScalarAsync<Guid>(new CommandDefinition("INSERT INTO aurora_order_source(tenant_id,id,name,request) VALUES(@TenantId,gen_random_uuid(),'Manual orders','{}') ON CONFLICT(tenant_id,name) DO UPDATE SET name=excluded.name RETURNING id",new{tenant.TenantId},tx,cancellationToken:ct));
-            await db.ExecuteAsync(new CommandDefinition("INSERT INTO aurora_order(tenant_id,source_id,id,scheduled_at,customer,city,status,terminal_id,customer_id,details) VALUES(@TenantId,@SourceId,@Id,@ScheduledAt,@Customer,@City,@Status,@TerminalId,@CustomerId,CAST(@json AS jsonb))",new{tenant.TenantId,item.SourceId,item.Id,item.ScheduledAt,item.Customer,item.City,item.Status,item.TerminalId,item.CustomerId,json=JsonSerializer.Serialize(item)},tx,cancellationToken:ct));
+            await db.ExecuteAsync(new CommandDefinition("INSERT INTO aurora_order(tenant_id,source_id,id,scheduled_at,customer,city,status,terminal_id,customer_id,details,routing_hold,routing_hot,routing_appointment_required) VALUES(@TenantId,@SourceId,@Id,@ScheduledAt,@Customer,@City,@Status,@TerminalId,@CustomerId,CAST(@json AS jsonb),@Hold,@Hot,@AppointmentRequired)",new{tenant.TenantId,item.SourceId,item.Id,item.ScheduledAt,item.Customer,item.City,item.Status,item.TerminalId,item.CustomerId,item.Hold,item.Hot,item.AppointmentRequired,json=OrderDetails(item)},tx,cancellationToken:ct));
         } else {
             // Lock the owning manifest before its order, matching membership operations.
             var mid=await db.QuerySingleOrDefaultAsync<Guid?>(new CommandDefinition("SELECT manifest_id FROM aurora_manifest_order WHERE tenant_id=@TenantId AND source_id=@SourceId AND order_id=@Id",new{tenant.TenantId,item.SourceId,item.Id},tx,cancellationToken:ct));
@@ -100,10 +106,18 @@ public sealed class TmsStore(NpgsqlConnectionFactory factory, ITenantContext ten
             if(!assigned && new[]{"Routed","Dispatched","InTransit","OutForDelivery"}.Contains(item.Status)) throw new FormatException("Assign the order to a manifest to set that status.");
             // The editor owns TmsOrder fields; retain integration extensions (stable
             // lines, native baselines and FreightOps metadata) absent from its DTO.
-            Check(await db.ExecuteAsync(new CommandDefinition("UPDATE aurora_order SET scheduled_at=@ScheduledAt,customer=@Customer,city=@City,status=@Status,terminal_id=@TerminalId,customer_id=@CustomerId,details=details || CAST(@json AS jsonb),revision=revision+1 WHERE tenant_id=@TenantId AND source_id=@SourceId AND id=@Id AND revision=@Revision AND deleted_at IS NULL",new{tenant.TenantId,item.SourceId,item.Id,item.ScheduledAt,item.Customer,item.City,item.Status,item.TerminalId,item.CustomerId,item.Revision,json=JsonSerializer.Serialize(item)},tx,cancellationToken:ct)));
+            Check(await db.ExecuteAsync(new CommandDefinition("UPDATE aurora_order SET scheduled_at=@ScheduledAt,customer=@Customer,city=@City,status=@Status,terminal_id=@TerminalId,customer_id=@CustomerId,details=details || CAST(@json AS jsonb),routing_hold=@Hold,routing_hot=@Hot,routing_appointment_required=@AppointmentRequired,revision=revision+1 WHERE tenant_id=@TenantId AND source_id=@SourceId AND id=@Id AND revision=@Revision AND deleted_at IS NULL",new{tenant.TenantId,item.SourceId,item.Id,item.ScheduledAt,item.Customer,item.City,item.Status,item.TerminalId,item.CustomerId,item.Revision,item.Hold,item.Hot,item.AppointmentRequired,json=OrderDetails(item)},tx,cancellationToken:ct)));
         }
         await OperationalOutbox.Order(db,tx,tenant.TenantId,item.SourceId,item.Id,ct);
         await tx.CommitAsync(ct);
+    }
+    private static string OrderDetails(TmsOrder order)
+    {
+        var details=JsonSerializer.SerializeToNode(order)!.AsObject();
+        details.Remove(nameof(TmsOrder.Hold));
+        details.Remove(nameof(TmsOrder.Hot));
+        details.Remove(nameof(TmsOrder.AppointmentRequired));
+        return details.ToJsonString();
     }
     public async Task DeleteOrder(Guid source,string id,int revision,CancellationToken ct)
     {
@@ -164,6 +178,9 @@ public sealed class TmsStore(NpgsqlConnectionFactory factory, ITenantContext ten
                 Check(await db.ExecuteAsync(new CommandDefinition("DELETE FROM aurora_manifest_order WHERE tenant_id=@TenantId AND manifest_id=@manifestId AND source_id=@SourceId AND order_id=@Id",new{tenant.TenantId,manifestId=id,key.SourceId,key.Id},tx,cancellationToken:ct)));
             } else {
                 if(status!=WorkspaceOrderStatus.Ready) throw new FormatException("Only Ready to Route orders can be added.");
+                if(await db.ExecuteScalarAsync<bool>(new CommandDefinition("SELECT routing_hold FROM aurora_order WHERE tenant_id=@TenantId AND source_id=@SourceId AND id=@Id",new{tenant.TenantId,key.SourceId,key.Id},tx,cancellationToken:ct)))throw new FormatException(OrderHold.Message(key.Id));
+                var order=JsonSerializer.Deserialize<TmsOrder>((await db.QuerySingleAsync<string>(new CommandDefinition(OrderSql+" AND o.source_id=@SourceId AND o.id=@Id",new{tenant.TenantId,key.SourceId,key.Id},tx,cancellationToken:ct))))!;
+                if(OrderAppointment.Missing(order))throw new FormatException(OrderAppointment.Message(key.Id));
                 await db.ExecuteAsync(new CommandDefinition("INSERT INTO aurora_manifest_order(tenant_id,manifest_id,source_id,order_id,stop_number) SELECT @TenantId,@manifestId,@SourceId,@Id,COALESCE(max(stop_number),0)+1 FROM aurora_manifest_order WHERE tenant_id=@TenantId AND manifest_id=@manifestId",new{tenant.TenantId,manifestId=id,key.SourceId,key.Id},tx,cancellationToken:ct));
             }
             await db.ExecuteAsync(new CommandDefinition("UPDATE aurora_order SET status=@status,revision=revision+1 WHERE tenant_id=@TenantId AND source_id=@SourceId AND id=@Id",new{tenant.TenantId,key.SourceId,key.Id,status=remove||delete?WorkspaceOrderStatus.Ready:"Routed"},tx,cancellationToken:ct));

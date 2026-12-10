@@ -17,6 +17,7 @@ else
     @if (!_new && Kind=="terminals") { <DeleteRecordButton @key="_record.Id" RecordType="terminal" Name="@TerminalHeading" ButtonText="Delete" Disabled="@_busy" OnDelete="Delete" /> }
     <button class="outline-button" disabled="@_busy" @onclick="Cancel">Cancel</button><button class="primary-button" disabled="@_busy" @onclick="Save">@(_busy?"Saving…":"Save")</button></div>
     @if(Kind=="customers" && !_new){<CustomerPlanningEditor @key="_record.Id" Code="@_record.Id" />}
+    @if(Kind=="customers" && !_new){<DockHoursEditor @key="_record.Id" Code="@_record.Id" InitialAddress="@CustomerDockAddress" />}
     <div class="edit-groups">
     @foreach(var group in _record.Fields.Where(field => Kind=="terminals" || field.Kind is not ("latitude" or "longitude")).GroupBy(FieldGroup))
     {
@@ -56,6 +57,7 @@ else
     TerminalDto[] _nodes=[];TerminalDto? _node;
     NovaMasterSummary[] _rows=[];NovaMasterDocument? _record;Dictionary<string,string?> _values=[];
     string Url=>$"api/v1/aurora/firebird/masters/{Kind}";
+    DockAddress CustomerDockAddress=>new(){Address=_values.GetValueOrDefault("AC_ADDR1")??"",Address2=_values.GetValueOrDefault("AC_ADDR2")??"",Address3=_values.GetValueOrDefault("AC_ADDR3")??"",City=_values.GetValueOrDefault("AC_CITY")??"",State=_values.GetValueOrDefault("AC_STATE")??"",PostalCode=_values.GetValueOrDefault("AC_ZIP")??"",Country=_values.GetValueOrDefault("AC_COUNTRY_CD")??""};
     string TerminalHeading => string.Join(" — ", new[] { _record?.Id, _values.GetValueOrDefault("LM_NAME") }.Where(v=>!string.IsNullOrWhiteSpace(v)));
     static readonly string[] StateCodes = "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY AS GU MP PR VI AA AE AP AB BC MB NB NL NS NT NU ON PE QC SK YT".Split(' ');
     static string FieldGroup(NovaField field)=>field.Key switch

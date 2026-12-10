@@ -53,8 +53,11 @@ public static class ManifestReportExtractor
 {
     public static string RemoveReportingSidecar(string requestJson)
     {
-        if (JsonNode.Parse(requestJson) is not JsonObject root || !root.Remove("reporting"))
+        if (JsonNode.Parse(requestJson) is not JsonObject root)
             return requestJson;
+        OrderHot.ApplySolverPriority(root);
+        PlanningEligibility.RemoveBlocked(root);
+        root.Remove("reporting");
         return root.ToJsonString();
     }
 
@@ -148,7 +151,7 @@ public static class ManifestReportExtractor
             var orderId = ReadString([unscheduled], "id") ?? "?";
             dropped[orderId] = BuildPro(orderId, null, orders, locations, reporting) with
             {
-                Reason = PtvUnscheduledReason(unscheduled),
+                Reason = PlanningEligibility.Issue(request,orderId) ?? PtvUnscheduledReason(unscheduled),
                 WorkType=orders.TryGetValue(orderId,out var work) && RoutingInput.IsPickup(work)?"Pickup":"Delivery",
                 Appointment = RoutingInput.Describe(request, orderId)
             };

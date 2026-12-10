@@ -46,6 +46,12 @@ public sealed class LocalPlanningDataSource(NpgsqlConnectionFactory factory,ITen
         return Task.CompletedTask;
     }
     public Task<string> ResolveOrdersForPlanning(string json,CancellationToken ct){ct.ThrowIfCancellationRequested();ValidateSource(json);return Task.FromResult(json);}
+    public async Task RejectHeldOrders(string json,CancellationToken ct)
+    {
+        ValidateSource(json);
+        var sourceId=Guid.Parse(RoutingInput.Text(RoutingInput.Parse(json)["reporting"]?["sourceId"])!);
+        OrderHold.RequireReleased(await new TmsStore(factory,tenant).OrdersById(sourceId,OrderWorkspace.OrderIds(json),ct));
+    }
     public string PrepareDraft(string json,TerminalDto node)
     {
         ValidateSource(json);
@@ -134,6 +140,8 @@ public sealed class LocalPlanningDataSource(NpgsqlConnectionFactory factory,ITen
         var source=Guid.Parse(RoutingInput.Text(root["reporting"]!["sourceId"])!);
         var ids=routes.SelectMany(r=>r.Pros).Where(p=>p.StopNumber is not null).Select(p=>p.ProNumber).Distinct().Order(StringComparer.Ordinal).ToArray();
         var revisions=(await db.QueryAsync<OrderRevision>(new CommandDefinition("SELECT id,revision FROM aurora_order WHERE tenant_id=@TenantId AND source_id=@source AND id=ANY(@ids) AND deleted_at IS NULL ORDER BY id FOR UPDATE",new{tenant.TenantId,source,ids},tx,cancellationToken:ct))).ToDictionary(r=>r.Id);
+        var held=await db.QueryFirstOrDefaultAsync<string>(new CommandDefinition("SELECT id FROM aurora_order WHERE tenant_id=@TenantId AND source_id=@source AND id=ANY(@ids) AND routing_hold AND deleted_at IS NULL",new{tenant.TenantId,source,ids},tx,cancellationToken:ct));
+        if(held is not null)throw new FormatException(OrderHold.Message(held));
         if(ids.Any(id=>!revisions.TryGetValue(id,out var row)||reports[id]?["localRevision"]?.GetValue<int>()!=row.Revision))throw new FormatException("An order changed after this plan was started. Start a new plan using its current data.");
         foreach(var manifest in ManifestReplanning.Included(request))
         {

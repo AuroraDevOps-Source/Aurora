@@ -8,6 +8,7 @@ public sealed class DocumentFormRule
     public string Form { get; set; } = "";
     public string Account { get; set; } = "";
     public bool UsePrintedPro { get; set; }
+    public bool UseArticleTerminalAccounts { get; set; }
     public string Instructions { get; set; } = "";
 
     private static string Key(string? value) => Regex.Replace(value?.Trim() ?? "", @"\s+", " ").ToUpperInvariant();

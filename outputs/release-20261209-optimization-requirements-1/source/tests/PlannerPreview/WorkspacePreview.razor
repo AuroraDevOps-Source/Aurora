@@ -1,0 +1,22 @@
+@using Aurora.Contracts
+@using Microsoft.AspNetCore.Components.Authorization
+@inject HttpClient Http
+
+<CascadingValue Value="_auth" IsFixed="true">
+    <CascadingValue Value="_menu" IsFixed="true">
+        <Aurora.Client.Pages.Navigation.AuroraWorkspace WorkspaceView="@WorkspaceView" />
+    </CascadingValue>
+</CascadingValue>
+
+@code {
+    [Parameter] public string WorkspaceView { get; set; } = "equipment-types";
+    [Parameter] public bool Local { get; set; }
+    readonly TenantNavigationSettings _menu = new();
+    // Synthetic preview permissions; this harness never signs in to the real application.
+    readonly Task<AuthenticationState> _auth = Task.FromResult(new AuthenticationState(new System.Security.Claims.ClaimsPrincipal(
+        new System.Security.Claims.ClaimsIdentity([new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Role,"aurora:PowerUser")],"Preview"))));
+    protected override void OnInitialized()
+    {
+        if (Local) Http.DefaultRequestHeaders.Add("X-Preview-Local", "true");
+    }
+}

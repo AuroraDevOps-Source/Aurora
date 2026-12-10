@@ -187,6 +187,14 @@ public sealed partial class FirebirdRoutingSource
             await tx.RollbackAsync(ct);
             return result;
         }
+        await RejectHeldOrders(draftJson,ct);
+        await using(var dockDb=await factory.OpenConnectionAsync(ct))
+        {
+            var currentHot=await new OrderRoutingFlagsStore(factory,tenant).Apply(draftJson,draftJson,Guid.Empty,dockDb,null,ct);
+            OrderHot.RequireScheduled(currentHot,routes);
+            OrderAppointment.RequireRoutable(currentHot,routes);
+            await new DockHoursStore(factory,tenant).ValidateCommit(draftJson,draftJson,routes,DockHoursSourceKey,dockDb,null,ct);
+        }
         if(TypeFleetPlanning.Enabled(root))
         {
             draftJson=TypeFleetPlanning.Apply(draftJson,await ReadPlanningFleet(ct));root=RoutingInput.Parse(draftJson);

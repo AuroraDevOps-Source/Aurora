@@ -1,0 +1,224 @@
+--- live/Aurora.Contracts/DocumentFormRule.cs
++++ Aurora.Contracts/DocumentFormRule.cs
+@@ -8,6 +8,7 @@
+     public string Form { get; set; } = "";
+     public string Account { get; set; } = "";
+     public bool UsePrintedPro { get; set; }
++    public bool UseArticleTerminalAccounts { get; set; }
+     public string Instructions { get; set; } = "";
+ 
+     private static string Key(string? value) => Regex.Replace(value?.Trim() ?? "", @"\s+", " ").ToUpperInvariant();
+--- live/Aurora.Contracts/OrderDocumentDraft.cs
++++ Aurora.Contracts/OrderDocumentDraft.cs
+@@ -10,6 +10,7 @@
+ public sealed class OrderDocumentDraft
+ {
+     public string MappingAccount {get;set;}="";
++    public bool UseArticleTerminalAccounts {get;set;}
+     public string? ExtractionError {get;set;}
+     public int[] SourcePages {get;set;}=[];
+     public string MappingSender {get;set;}="";
+--- live/Aurora.Contracts/ArticleDocumentAccounts.cs
++++ Aurora.Contracts/ArticleDocumentAccounts.cs
+@@ -0,0 +1,45 @@
++namespace Aurora.Contracts;
++
++public static class ArticleDocumentAccounts
++{
++    static bool Article(string? value)=>value?.Trim().TrimEnd('.').ToUpperInvariant() is "ARTICLE" or "ARTICLE FURNITURE";
++    public static bool IsArticle(OrderDocumentDraft draft)=>Article(draft.MappingSender) || Article(draft.LogoCompany?.Name) || Article(draft.DocumentType);
++
++    // Only the authenticated tenant's saved form rules enable this account mapping.
++    public static void Configure(OrderDocumentDraft draft,IEnumerable<DocumentFormRule> rules)
++    {
++        draft.UseArticleTerminalAccounts=IsArticle(draft) && rules.Any(r=>r.UseArticleTerminalAccounts && Article(r.Issuer));
++        if(draft.UseArticleTerminalAccounts)draft.MappingSender="Article";
++        Apply(draft,draft.Order.TerminalCode);
++    }
++
++    public static void Apply(OrderDocumentDraft draft,string? terminal)
++    {
++        if(!draft.UseArticleTerminalAccounts)return;
++        var shipper=terminal?.Trim().ToUpperInvariant() switch
++        {
++            "JAX"=>"ARTICLEJAX",
++            "TLH"=>"ARTICLETLH",
++            _=>""
++        };
++        SetParty("header","ARTICLE","Article Furniture");
++        SetParty("pickup",shipper,shipper switch {"ARTICLEJAX"=>"Article - Jacksonville","ARTICLETLH"=>"Article - Tallahassee",_=>"Article"});
++        draft.LogoCompany=null;
++        draft.BillingEvidence="Bill To from the company's Article account mapping: ARTICLE.";
++        draft.MappingQuestions=draft.MappingQuestions.Where(q=>q.Field!="BillTo").ToArray();
++
++        void SetParty(string part,string code,string name)
++        {
++            if(!string.Equals(draft.AccountId(part),code,StringComparison.OrdinalIgnoreCase) ||
++                (part=="pickup" && code=="") ||
++                string.IsNullOrWhiteSpace((string?)typeof(TmsOrder).GetProperty(NovaImportAddress.Parties.Single(p=>p.Part==part).Properties[0])!.GetValue(draft.Order)))
++            {
++                var fields=NovaImportAddress.Parties.Single(p=>p.Part==part).Properties;
++                foreach(var field in fields)typeof(TmsOrder).GetProperty(field)!.SetValue(draft.Order,field==fields[0]?name:"");
++                draft.EditedAddressParts.Remove(part);
++                if(part=="header")draft.BillToContact=draft.BillToPhone=draft.BillToEmail=null;
++            }
++            draft.SetAccountId(part,code);
++        }
++    }
++}
+--- live/Aurora.Contracts/NovaImportAddress.cs
++++ Aurora.Contracts/NovaImportAddress.cs
+@@ -41,6 +41,7 @@
+         {
+             string Get(int i)=>(string?)typeof(TmsOrder).GetProperty(properties[i])!.GetValue(draft.Order)??"";
+             var code=Clean(draft.AccountId(part));
++            if(part=="pickup" && draft.UseArticleTerminalAccounts && code.Length==0)continue;
+             if(code.Length==0 && string.IsNullOrWhiteSpace(Get(0)))continue;
+             var match=part=="header" && code.Length==0 && draft.DailyReportBillToName is not null && dailyBillToMatches is not null
+                 ? dailyBillToMatches.GetValueOrDefault(draft.BillToLookupName().Trim())
+--- live/Aurora.Integrations.Nova/FirebirdRoutingSource.ImportAddresses.cs
++++ Aurora.Integrations.Nova/FirebirdRoutingSource.ImportAddresses.cs
+@@ -69,6 +69,13 @@
+     {
+         var rows=drafts.ToArray();var result=new Dictionary<OrderDocumentDraft,Dictionary<string,NovaImportAddress>>();
+         if(!Enabled)return result;
++        if(rows.Any(d=>ArticleDocumentAccounts.IsArticle(d) || d.UseArticleTerminalAccounts))
++        {
++            await using var pg=await factory.OpenConnectionAsync(ct);
++            var json=await pg.ExecuteScalarAsync<string>(new CommandDefinition("SELECT public.aurora_document_form_rules()::text",cancellationToken:ct));
++            var rules=System.Text.Json.JsonSerializer.Deserialize<List<DocumentFormRule>>(json??"[]")??[];
++            foreach(var draft in rows)ArticleDocumentAccounts.Configure(draft,rules);
++        }
+         var names=rows.SelectMany(d=>new[]{d.Order.Shipper,d.Order.Customer,d.Order.BillTo,d.BillToAccountId,d.ShipperAccountId,d.ConsigneeAccountId}).Where(n=>!string.IsNullOrWhiteSpace(n)).Select(n=>n.Trim().ToUpperInvariant()).Distinct().ToArray();
+         // Firebird sizes IN parameters from the column expression. Names and codes share this
+         // candidate list, so a long name must fit even when compared to the short code.
+--- live/Aurora.Integrations.Nova/FirebirdRoutingSource.Create.cs
++++ Aurora.Integrations.Nova/FirebirdRoutingSource.Create.cs
+@@ -134,8 +134,7 @@
+                         throw new FormatException(document is not null && key=="PB_BILL_ID"
+                             ? $"Bill-to account {accountId} was not found in this Nova database. Verify the code or correct the bill-to account in review."
+                             : "Choose an account in this Nova database or enter the name manually.");
+-            if (document is not null && header["PB_LOCATION"] is null) throw new FormatException("Choose a Nova terminal before creating the order.");
+-            Required(header,"PB_LOCATION");
++            if(document is null)Required(header,"PB_LOCATION");
+             Required(header,"PB_STATUS");await ValidTerminal(db,tx,header["PB_LOCATION"],ct);
+             if(await db.ExecuteScalarAsync<int>(new CommandDefinition("SELECT COUNT(*) FROM CT_STAT WHERE CTS_ID=@status AND (CTS_ORDER_VISIBLE='Y' OR CTS_ID=110)",new{status=header["PB_STATUS"]},tx,cancellationToken:ct))!=1)throw new FormatException("Choose a valid order status.");
+             var autoPro=document is not null && header["PBNUM"] is null;
+--- live/Aurora.Api/Features/Routing/OrderDocumentConversion.cs
++++ Aurora.Api/Features/Routing/OrderDocumentConversion.cs
+@@ -50,6 +50,7 @@
+         var timer=System.Diagnostics.Stopwatch.StartNew();
+         string route="Crown";
+         List<OrderDocumentDraft>? drafts = null;
++        List<DocumentFormRule> formRules=[];
+         if (extension == ".xlsx")
+         {
+             try
+@@ -95,7 +96,7 @@
+                 if (saved is null || (previewGlobal is not null && (!preview || !saved.CanEditGlobal))) return Results.Forbid();
+                 var global = DocumentExtractionPrompt.ValidateInstructions(previewGlobal ?? saved.Global, TenantSettingsDto.MaxGlobalInstructionsLength);
+                 var company = DocumentExtractionPrompt.ValidateInstructions(previewInstructions ?? saved.Company);
+-                var formRules=previewRules ?? JsonSerializer.Deserialize<List<DocumentFormRule>>(saved.FormRules) ?? [];
++                formRules=previewRules ?? JsonSerializer.Deserialize<List<DocumentFormRule>>(saved.FormRules) ?? [];
+                 if (formRules.Count==0 && !preview && extension==".pdf" && !settings.GetValue<bool>("RequirePrintedLykesTag") && AtlasDeliveryTickets.Supports(company, global))
+                 {
+                     await using var pdf = file.OpenReadStream();
+@@ -126,6 +127,7 @@
+                                 if(packet.Count>0) ApplyPacketMapping(draft,packet.Single(m=>m.FirstPage==draft.SourcePages[0]));
+                             }
+                             if (!preview) await mappings.Apply(rows,strictTags,ct);
++                            foreach(var draft in rows.Where(d=>d.ExtractionError is null))ArticleDocumentAccounts.Configure(draft,formRules);
+                             return rows;
+                         }
+ 
+@@ -183,6 +185,7 @@
+             }
+             logger?.LogInformation("Document extraction {Route} {Extension} {Bytes} bytes {Orders} orders in {ElapsedMs} ms",route,extension,file.Length,drafts.Count,timer.ElapsedMilliseconds);
+ 
++            foreach(var draft in drafts.Where(d=>d.ExtractionError is null))ArticleDocumentAccounts.Configure(draft,formRules);
+             if (!deferAddressLookup) await native.ResolveDocumentAddresses(drafts, ct);
+             if (!publishedIncrementally)
+                 for (var i=0;i<drafts.Count;i++) Identify(drafts[i],batch,i+1,extension);
+--- live/Aurora.Api/Features/Routing/OrderDocumentImport.cs
++++ Aurora.Api/Features/Routing/OrderDocumentImport.cs
+@@ -102,6 +102,7 @@
+         {
+             if (draft.Order is null) throw new FormatException("Order details are required.");
+             draft.NativeStatusId=null;
++            draft.UseArticleTerminalAccounts=false; // Never accept account rules from extraction.
+             draft.ImportId=null; // Never trust a batch identity supplied by document extraction.
+             draft.AddressLookupMessages=[];
+             var order = draft.Order;
+--- live/Aurora.Client/Pages/Orders/OrderDocumentImportDialog.razor
++++ Aurora.Client/Pages/Orders/OrderDocumentImportDialog.razor
+@@ -93,7 +93,7 @@
+      @if(!NativeWorkspace && _editing is null && MappedPro(row)==""){<p class="import-source-hint">Enter the order's Tag or PRO to create it.</p>}
+      <section class="import-group"><h3>Order &amp; references</h3><div class="manifest-edit-grid">
+       <label class="field">Tag # / Nova PRO<input @bind="row.Draft.TagNumber" @bind:after="()=>TagChanged(row)" maxlength="200" readonly="@(_editing is not null)" /></label>
+-      <label class="field">Terminal<select @bind="row.Order.TerminalId"><option value="">Choose terminal</option>@foreach(var terminal in Terminals){<option value="@terminal.Id">@terminal.Code - @terminal.Name</option>}</select></label>
++      <label class="field">Origin terminal<select @bind="row.Order.TerminalId" @bind:after="()=>TerminalChanged(row)"><option value="">Choose terminal (optional)</option>@foreach(var terminal in Terminals){<option value="@terminal.Id">@terminal.Code - @terminal.Name</option>}</select></label>
+       @if(NativeWorkspace){<label class="field">Nova status<InputSelect @bind-Value="row.Draft.NativeStatusId"><option value="">Choose status</option>@if(row.Draft.NativeStatusId is {} existingStatus && !Statuses.Any(s=>s.Id==existingStatus)){<option value="@existingStatus">@existingStatus</option>}@foreach(var status in Statuses){<option value="@status.Id">@status.Name</option>}</InputSelect></label>}
+       <label class="field">BOL #<input @bind="row.Draft.BillOfLading" @bind:after='()=>ResolveQuestion(row,"BOL",row.Draft.BillOfLading)' maxlength="200" required /></label>
+       <label class="field">P.O. #<input @bind="row.Draft.PurchaseOrder" maxlength="80" /></label>
+@@ -312,7 +312,6 @@
+   var pro=MappedPro(row);
+   if (pro.Length==0 && (!NativeWorkspace || !string.IsNullOrWhiteSpace(row.Draft.TagNumber))) return "Missing or invalid PRO";
+   if (string.IsNullOrWhiteSpace(row.Draft.BillOfLading)) return "Missing BOL";
+-  if (NativeWorkspace && row.Order.TerminalId is null) return "Choose a terminal";
+   if (string.IsNullOrWhiteSpace(row.Order.Shipper) && string.IsNullOrWhiteSpace(row.Draft.ShipperAccountId)) return "Missing shipper";
+   if (string.IsNullOrWhiteSpace(row.Order.Customer) && string.IsNullOrWhiteSpace(row.Draft.ConsigneeAccountId)) return "Missing consignee";
+   return null;
+@@ -681,6 +680,14 @@
+     row.Draft.NativeStatusId=NativeWorkspace && Statuses.Any(s=>s.Id==NovaDocumentImport.DefaultStatus)?NovaDocumentImport.DefaultStatus:null;
+     if(string.IsNullOrWhiteSpace(row.Draft.TagNumber))row.Draft.TagNumber=row.Order.Id;
+     row.Order.TerminalId=Terminals.FirstOrDefault(t=>string.Equals(t.Code,row.Order.TerminalCode,StringComparison.OrdinalIgnoreCase))?.Id;
++    ArticleDocumentAccounts.Apply(row.Draft,Terminals.FirstOrDefault(t=>t.Id==row.Order.TerminalId)?.Code);
++ }
++ async Task TerminalChanged(Row row)
++ {
++  row.Order.TerminalCode=Terminals.FirstOrDefault(t=>t.Id==row.Order.TerminalId)?.Code;
++  if(!row.Draft.UseArticleTerminalAccounts)return;
++  ArticleDocumentAccounts.Apply(row.Draft,row.Order.TerminalCode);
++  await CheckReviewRows([row]);
+  }
+  Task ReviewChecks()=>CheckReviewRows(null);
+  async Task CheckReviewRows(Row[]? arriving)
+--- live/Aurora.Migrations/Scripts/0079_waylanders_article_accounts.sql
++++ Aurora.Migrations/Scripts/0079_waylanders_article_accounts.sql
+@@ -0,0 +1,36 @@
++BEGIN;
++-- Tenant-scoped Article billing and optional origin selection; preserve other form rules.
++WITH configured AS (
++ SELECT jsonb_build_object('Issuer','Article','Form','Delivery Ticket','Account','','UsePrintedPro',true,
++  'UseArticleTerminalAccounts',true,'Instructions',$article$Apply only to Article Delivery Ticket forms (Article is the issuer; Waylanders Delivery is the carrier). Set MappingSender to Article, MappingForm to Delivery Ticket and Order.WorkType to Delivery.
++Use the complete printed Order # as BillOfLading, preserving leading zeros. Include it in PrintedIdentifiers under Order #. This is a resolved BOL mapping when one legible order number is printed. The repeated ORDER ID/# in the freight body is the same order, not a second shipment. Leave Order.Id, TagNumber and PrintedLykesTag blank unless a separate PRO is explicitly printed; never use Order # as PRO.
++The recipient block below the Article heading is the uncoded consignee. Copy its name, street, city and postal code into the consignee fields. Leave ConsigneeAccountId blank. Preserve the recipient phone and email in Order.Notes with labels. Do not infer a missing state, country or account code from the city or ZIP.
++Extract every freight row, including continuation pages, with Box ID and product description together in Description, Qty as Pieces, the three printed dimensions, and the weight marked lbs as WeightLb. Preserve decimal weights. Do not assume dimension units, multiply a printed row weight by quantity, or count repeated headings as freight. Do not use sample values as defaults.
++Preserve the exact Delivery Service wording in Order.Notes labeled Delivery Service (for example Ground-level Door). No service-level or job-type code has been agreed; do not invent one. Preserve Delivery Instruction separately and verbatim. A no-earlier-than instruction is a lower bound, not a confirmed appointment; retain it in notes. A browser print timestamp is not a shipment date. Do not invent the year for an incomplete delivery date.
++Article is the shipper and Bill To. Set BillToAccountId to ARTICLE and Order.BillTo to Article Furniture. Leave the origin terminal blank unless printed; the operator may optionally select Jacksonville (JAX) or Tallahassee (TLH) in review. Aurora maps JAX to shipper ARTICLEJAX and TLH to shipper ARTICLETLH, always retaining ARTICLE as Bill To. If no terminal is selected, use Shipper Article without a branch account or address. Do not infer the origin from the consignee city. Carrier: Waylanders Delivery is not billing evidence. Annotation arrows, colored labels, browser controls, signature/date blanks and comments blanks are not shipment values.$article$) AS rule
++), revised AS (
++ SELECT t.id,coalesce(s.document_form_rules,'[]'::jsonb) AS existing,c.rule
++ FROM public.tenant t LEFT JOIN public.tenant_settings s ON s.tenant_id=t.id CROSS JOIN configured c
++ WHERE lower(trim(t.name)) IN ('waylanders','waylanders delivery')
++)
++INSERT INTO public.tenant_settings(tenant_id,document_form_rules)
++SELECT id,coalesce((SELECT jsonb_agg(CASE WHEN upper(rtrim(trim(r->>'Issuer'),'.'))='ARTICLE'
++ AND upper(trim(coalesce(r->>'Form',''))) IN ('','DELIVERY TICKET') AND trim(coalesce(r->>'Account',''))=''
++ THEN r || rule ELSE r END ORDER BY ord)
++ FROM jsonb_array_elements(existing) WITH ORDINALITY AS items(r,ord)), '[]'::jsonb)
++ || CASE WHEN EXISTS(SELECT FROM jsonb_array_elements(existing) r WHERE upper(rtrim(trim(r->>'Issuer'),'.'))='ARTICLE'
++ AND upper(trim(coalesce(r->>'Form',''))) IN ('','DELIVERY TICKET') AND trim(coalesce(r->>'Account',''))='')
++ THEN '[]'::jsonb ELSE jsonb_build_array(rule) END FROM revised
++ON CONFLICT(tenant_id) DO UPDATE SET document_form_rules=excluded.document_form_rules,revision=tenant_settings.revision+1
++WHERE tenant_settings.document_form_rules IS DISTINCT FROM excluded.document_form_rules;
++-- Remove the legacy ticket identifier/billing instructions that conflict with the approved form mapping.
++UPDATE public.tenant_settings s SET document_extraction_instructions=replace(replace(replace(document_extraction_instructions,
++ 'Use the numeric Atlas Order # (strip only the leading #) as the Waylanders import identifier in both Order.Id and TagNumber.',
++ 'Use the complete printed Order # as BillOfLading. Leave Order.Id and TagNumber blank unless a separate PRO is printed.'),
++ 'Leave PrintedLykesTag, terminal, BOL, HAWB, MAWB, purchase order and account codes empty unless their own labels and values are present.',
++ 'Leave PrintedLykesTag, terminal, HAWB, MAWB and purchase order empty unless printed. Follow the Article form rule for the approved shipper and Bill To accounts.'),
++ 'Leave missing state/country and shipper/bill-to fields blank.',
++ 'Leave missing state/country blank. Article is the shipper and ARTICLE is always the Bill To; the optional origin selection determines the Article branch.'),revision=s.revision+1
++FROM public.tenant t WHERE s.tenant_id=t.id AND lower(trim(t.name)) IN ('waylanders','waylanders delivery')
++AND document_extraction_instructions LIKE '%Use the numeric Atlas Order #%';
++COMMIT;

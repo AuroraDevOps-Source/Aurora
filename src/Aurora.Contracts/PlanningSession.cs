@@ -8,4 +8,8 @@ public sealed record PlanningSessionDto(Guid Id, string Status, string FileName,
     public IReadOnlyList<PlanningCandidateDto> Candidates { get; init; } = [];
     public string? AcceptedCandidateId { get; init; }
 }
-public sealed record PlanningCandidateDto(string Id, DateTimeOffset Time, RunSummaryDto Summary);
+public sealed record PlanningCandidateDto(string Id, DateTimeOffset Time, RunSummaryDto Summary)
+{
+    public string[] MissingHotOrders {get;init;} = [];
+    public string[] MissingAppointments {get;init;} = [];
+}

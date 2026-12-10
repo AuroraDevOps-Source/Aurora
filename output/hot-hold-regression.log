@@ -1,0 +1,20 @@
+PASS checks use the tenant-scoped runtime role
+PASS saving and reopening preserves Hold without changing execution status
+PASS Hold is kept out of synchronized business details
+PASS a business-detail refresh preserves Hold
+PASS held orders cannot enter a local optimization snapshot
+PASS held orders cannot start a plan
+PASS held orders cannot be assigned to a manual manifest
+PASS clearing Hold persists
+PASS released orders can be optimized
+PASS Hold set after opening a plan blocks another optimization run
+PASS Hold set after optimization blocks route creation
+PASS rejected routing creates no partial optimized manifest
+PASS clearing a late Hold permits a fresh plan
+PASS native Hold blocks D work for the same order
+PASS native Hold blocks P work for the same order
+PASS native Hold does not leak between tenants
+PASS native Hold does not leak between Nova databases
+PASS native cached pickup and delivery rows read the live Hold setting
+PASS clearing native Hold restores both work types without replacing cached orders
+19 database-backed order Hold checks passed.

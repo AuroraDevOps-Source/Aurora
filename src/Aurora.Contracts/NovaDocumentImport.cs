@@ -5,6 +5,7 @@ namespace Aurora.Contracts;
 public static class NovaDocumentImport
 {
     public const int DefaultStatus = 110;
+    public const int MissingBillToStatus = 21;
     public static string PostalCode(string value){value??="";return System.Text.RegularExpressions.Regex.IsMatch(value,@"^[0-9]{5}[- ][0-9]{4}$")?value.Replace("-","").Replace(" ",""):value;}
 
     public static string CountryCode(string? value) => value?.Trim().ToUpperInvariant() switch
@@ -16,6 +17,7 @@ public static class NovaDocumentImport
 
     public static NovaRecordEdit Build(OrderDocumentDraft draft,NovaRecordDocument template,int status,TimeZoneInfo zone)
     {
+        if(draft.BillToAccountNotFound)status=MissingBillToStatus;
         var terminal=draft.Order.TerminalCode;
         draft.Normalize(allowBlankPro:true);
         var o=draft.Order;
@@ -27,7 +29,7 @@ public static class NovaDocumentImport
         Set("header","PBPURORD",draft.PurchaseOrder);Set("header","PBNUM",o.Id);Set("header","PB_STATUS",status);Set("header","PB_LOCATION",o.TerminalCode);
         Set("header","PBBOL",(draft.UseReviewedPacketBol || string.IsNullOrWhiteSpace(draft.HouseAirWaybill))?draft.BillOfLading.Trim():draft.HouseAirWaybill.Trim());Set("header","PB_CUST_ORD",draft.MasterAirWaybill.Trim());Set("header","PBTPIECE",o.Pieces);Set("header","PBTWEIGH",o.Weight);Set("header","PB_TTL_CUBE",o.Cube);
         foreach(var (key,value) in new[]{("PBBNAME",o.BillTo),("PBBADDR1",o.BillToAddress),("PBBADDR2",o.BillToAddress2),("PBBCITY",o.BillToCity),("PBBSTATE",DocumentPartyAddress.RegionCode(o.BillToState)),("PBBZIP",PostalCode(o.BillToPostalCode)),("PBBCOUNTRY",CountryCode(o.BillToCountry))})Set("header",key,value);
-        if (string.Equals(draft.DocumentType,"Lykes",StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(draft.BillToAccountId))
+        if (!draft.BillToAccountNotFound && string.Equals(draft.DocumentType,"Lykes",StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(draft.BillToAccountId))
             Set("header","PB_BILL_ID",draft.BillToAccountId.Trim());
         Set("header","PBBCONTACTNAME",draft.BillToContact);
         Set("header","PBBCONTACTPHONE",draft.BillToPhone);

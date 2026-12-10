@@ -1,0 +1,13 @@
+{
+  "web/index.html": "cfdefdb863c72c2af23503a290b77948e3bcceaa1ca1a92b18de0619394411d2",
+  "web/BUILD_RELEASE.txt": "255ec89fc41415dffad7e491c4b52c7e4a9c1eed23511861ef34be18a420d3ae",
+  "web/Aurora.Client.styles.css": "091660e42b2e59da6232f1b5d93ed3f874eaf315e8c2f322c39f83c43f850773",
+  "web/_framework/Aurora.Client.8go7gbmvby.wasm": "88b39ca6a79a44f44fe4821418195824ed1a0199c08185a6b84bd6bf728de3e5",
+  "api/Aurora.Api.dll": "335ab2531dcd3b64cc58e06dc7bb043922f2119ee7c1fb8f3a83ba3323da7da8",
+  "api/Aurora.Contracts.dll": "3d659d95231b811fbf0d7c086f6278745c341b53acf5de0e2e42c6134199cdfa",
+  "api/Aurora.Infrastructure.dll": "ac5eecb452a7e557a80faf66afd0d114b72daecc6ab6da32fe5ed766c33b5459",
+  "api/Aurora.Integrations.FreightOps.dll": "14e4a8b0d022fee0d0d46e5cd6fff09eed06d8c31aa30f22c34ad221d90ff326",
+  "api/Aurora.Integrations.Nova.dll": "4c49b875fbbd40b23aedcf5fdb5af75e2ecf7d68c3fb6bf2df06995fd10a427a",
+  "api/Aurora.Modules.Routing.dll": "8c51b8718962ad7b251d90463c07e5eba4c2b8ec088052176f7740af037431a1",
+  "api/Aurora.Modules.Sync.dll": "28e1c152c9ff2353e0dd251b29f5507c4ef08a4d32ee372f9325f1b7c8aec679"
+}

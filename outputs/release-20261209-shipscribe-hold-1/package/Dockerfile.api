@@ -1,0 +1,2 @@
+FROM aurora-auth-api:20261204-waylanders-addresses-2
+COPY api/ /app/

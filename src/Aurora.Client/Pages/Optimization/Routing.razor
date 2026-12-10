@@ -26,7 +26,7 @@
                 <button class="outline-button" disabled="@(!CanEditSettings)" @onclick="OpenTruckSettings">Equipment types</button>
                 <button class="outline-button" disabled="@(!CanEditSettings)" @onclick="()=>_showAppointments=true">Appointments</button>
                 <button class="outline-button" disabled="@(!CanOptimize)" @onclick="() => Optimize()">@(_busy ? "Optimizing..." : "Re-optimize")</button>
-                <button class="primary-button" @onclick="FinishWorkspace" disabled="@(_savingManifest || IsWorking || _appointmentEditing || _workspaceFinished || _planCancelled || _completedSessionId is null || UnscheduledPins.Count > 0 || UnscheduledManifestOrders.Length>0 || _result?.Summary?.Scheduled is not > 0 || AcceptedRoutes == 0)">@(_savingManifest ? "Saving..." : "Save manifests")</button>
+                <button class="primary-button" @onclick="FinishWorkspace" disabled="@(_savingManifest || IsWorking || _appointmentEditing || _workspaceFinished || _planCancelled || _completedSessionId is null || MissingHotOrders.Count > 0 || UnscheduledPins.Count > 0 || UnscheduledManifestOrders.Length>0 || _result?.Summary?.Scheduled is not > 0 || AcceptedRoutes == 0)">@(_savingManifest ? "Saving..." : "Save manifests")</button>
             }
         </div>
     </header>
@@ -71,7 +71,7 @@
                     <tbody>
                     @foreach (var candidate in _session?.Candidates.Reverse() ?? Enumerable.Empty<PlanningCandidateDto>())
                     {
-                        <tr @key="candidate.Id"><td>@candidate.Time.ToLocalTime().ToString("h:mm:ss tt")</td><td>@candidate.Summary.Scheduled</td><td>@candidate.Summary.Unscheduled</td><td>@candidate.Summary.RoutesUsed</td><td>@((candidate.Summary.Kilometers / 1.609344).ToString("N1"))</td><td>@candidate.Summary.Cost.ToString("N2")</td><td><button class="primary-button" disabled="@_accepting" @onclick="()=>AcceptCandidate(candidate.Id)">Accept</button></td></tr>
+                        <tr @key="candidate.Id"><td>@candidate.Time.ToLocalTime().ToString("h:mm:ss tt")</td><td>@candidate.Summary.Scheduled</td><td>@candidate.Summary.Unscheduled</td><td>@candidate.Summary.RoutesUsed</td><td>@((candidate.Summary.Kilometers / 1.609344).ToString("N1"))</td><td>@candidate.Summary.Cost.ToString("N2")</td><td><button class="primary-button" disabled="@(_accepting || candidate.MissingHotOrders.Length > 0 || candidate.MissingAppointments.Length > 0)" title="@(candidate.MissingHotOrders.Length > 0 ? OrderHot.Message(candidate.MissingHotOrders) : null)" @onclick="()=>AcceptCandidate(candidate.Id)">Accept</button>@if(candidate.MissingHotOrders.Length > 0){<span class="hot-badge">Hot orders missing: @string.Join(", ",candidate.MissingHotOrders)</span>}@if(candidate.MissingAppointments.Length>0){<span class="appointment-required-badge">Required appointments missing: @string.Join(", ",candidate.MissingAppointments)</span>}</td></tr>
                     }
                     </tbody>
                 </table></div>
@@ -81,6 +81,10 @@
 @if (_result is not null && _completedSessionId is null && !IsWorking)
 {
     <p class="alert" role="status">Changes are pending. Re-optimize before creating manifests. The routes below show the previous result.</p>
+}
+@if (MissingHotOrders.Count > 0)
+{
+    <p class="alert" role="alert">@OrderHot.Message(MissingHotOrders)</p>
 }
 @if (UnscheduledPins.Count > 0)
 {
@@ -96,7 +100,7 @@
                 <button class="outline-button" disabled="@(!CanEditSettings)" @onclick="OpenTruckSettings">Equipment types</button>
                 <details class="planning-advanced"><summary>Selected orders (@_draft?.Orders)</summary>
                     <div class="manifest-table-wrap"><table class="manifest-table"><thead><tr><th>PRO / Order</th><th>Customer / destination</th></tr></thead><tbody>
-                        @foreach (var order in _draft?.Deliveries ?? []) { <tr><td>@order.Id</td><td>@order.Name</td></tr> }
+                        @foreach (var order in _draft?.Deliveries ?? []) { <tr class="@(IsHot(order.Id) ? "hot-order" : null)"><td>@order.Id @if(AppointmentIssue(order.Id) is not null){<span class="appointment-required-badge">Awaiting appointment</span>} @if(IsHot(order.Id)){<span class="hot-badge">Hot</span>}</td><td>@order.Name</td></tr> }
                     </tbody></table></div>
                 </details>
                 @if (_draft is { Trucks: 0 }) { <p role="status">Select at least one equipment type.</p> }
@@ -199,9 +203,9 @@ else
                                                 <tbody>
                                                 @foreach (var pro in route.Pros.OrderBy(pro => pro.StopNumber).ThenBy(pro => pro.ProNumber).Where(pro => !IsRemoved(pro.ProNumber)))
                                                 {
-                                                    <tr @key="pro.ProNumber">
+                                                    <tr @key="pro.ProNumber" class="@(IsHot(pro.ProNumber) ? "hot-order" : null)">
                                                         <td><button type="button" class="delivery-drag-handle" disabled="@(!CanEditOrders || !CanOptimize)" data-drag-order="@pro.ProNumber" data-from-truck="@route.Vehicle" title="Drag delivery to another truck" aria-label="Drag @pro.ProNumber to another truck">⠿</button><button type="button" class="table-stop map-stop-link" style="border-color:@color" title="Show stop on map" @onclick="() => FocusOrder(pro.ProNumber, route.Vehicle)">@pro.StopNumber</button></td>
-                                                        <td><button type="button" class="map-order-link pro-number" title="Edit order" @onclick="() => OpenOrderEditor(pro.ProNumber)">@pro.ProNumber</button></td>
+                                                        <td><button type="button" class="map-order-link pro-number" title="Edit order" @onclick="() => OpenOrderEditor(pro.ProNumber)">@pro.ProNumber</button>@if(IsHot(pro.ProNumber)){<span class="hot-badge">Hot</span>}</td>
                                                         <td><strong>@pro.ShipToName <small>@(pro.WorkType??"Delivery")</small></strong><small>@Address(pro.Address1, pro.City, pro.State, pro.PostalCode)</small></td>
                                                         <td class="appointment-cell"><AppointmentDisplay Appointment="pro.Appointment" /></td>
                                                         <td class="schedule-cell">@ScheduleTime(pro.Arrival)</td>
@@ -272,9 +276,9 @@ else
                                     @foreach (var row in LeftOffOrders.Select((order, index) => new { Order = order, Number = index + 1 }))
                                     {
                                         var order = row.Order;
-                                        <tr @key="order.OrderId">
+                                        <tr @key="order.OrderId" class="@(IsHot(order.OrderId) ? "hot-order" : null)">
                                             <td><button type="button" class="table-stop map-stop-link" style="border-color:#dc2626;color:#dc2626" disabled="@(order.Latitude is null || order.Longitude is null)" title="Show left-off stop on map" @onclick="() => FocusOrder(order.OrderId)">@row.Number</button></td>
-                                            <td><button type="button" class="map-order-link pro-number" title="Edit order" @onclick="() => OpenOrderEditor(order.OrderId)">@order.OrderId</button></td>
+                                            <td><button type="button" class="map-order-link pro-number" title="Edit order" @onclick="() => OpenOrderEditor(order.OrderId)">@order.OrderId</button>@if(IsHot(order.OrderId)){<span class="hot-badge">Hot · must ship</span>}</td>
                                             <td><strong>@order.ShipToName <small>@(order.WorkType??"Delivery")</small></strong><small>@Address(order.Address1, order.City, order.State, order.PostalCode)</small></td>
                                             
                                             

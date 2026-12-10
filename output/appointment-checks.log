@@ -1,0 +1,48 @@
+PASS only flagged orders require appointments
+PASS unconfirmed cannot satisfy a required appointment
+PASS unconfirmed is excluded before provider submission
+PASS missing end cannot satisfy a required appointment
+PASS missing end is excluded before provider submission
+PASS reversed cannot satisfy a required appointment
+PASS reversed is excluded before provider submission
+PASS missing offset cannot satisfy a required appointment
+PASS missing offset is excluded before provider submission
+PASS empty cannot satisfy a required appointment
+PASS empty is excluded before provider submission
+PASS a confirmed dated appointment makes the order eligible
+PASS clearing Appointment Required restores ordinary eligibility without an appointment
+PASS missing required appointments are filtered without dropping eligible freight
+PASS blocked freight remains available for planner review
+PASS appointment displays explain the routing block
+PASS left-off results name the missing appointment
+PASS excluded appointment freight is included in unscheduled totals
+PASS a provider route cannot bypass the appointment check
+PASS manual truck pins cannot force missing-appointment freight onto a route
+PASS quick updates discard the blocked prior assignment
+PASS preassigned imported routes cannot reintroduce blocked freight
+PASS all-required missing appointments are detected without an empty paid request
+PASS Hot does not override an absent required appointment
+PASS pickup work also respects the order requirement
+PASS automatic selection skips invalid scheduled appointments
+PASS persistence checks use the scoped application role
+PASS Appointment Required saves and defaults to false
+PASS requirements stay outside synchronized business details
+PASS refreshes cannot overwrite the requirement
+PASS manual manifest assignment cannot bypass missing appointments
+PASS new plans load saved requirements
+PASS each run restores flags instead of trusting client metadata
+PASS candidate acceptance rejects missing required appointments
+PASS Finish rejects a bypassed candidate with a missing required appointment
+PASS a requirement set after optimization blocks stale acceptance
+PASS a requirement set after optimization blocks stale Finish
+PASS reopening a draft refreshes the flag
+PASS blocked routes create no partial manifests
+PASS a confirmed plan appointment permits routing while missing appointments stay off
+PASS retrying a completed manifest remains idempotent
+PASS a saved order appointment permits manual assignment
+PASS native requirements cover both pickup and delivery work
+PASS requirements are isolated by tenant
+PASS requirements are isolated by Nova database
+PASS cached native grids read the live requirement
+PASS clearing the native requirement immediately updates cached grids
+47 appointment-required checks passed.

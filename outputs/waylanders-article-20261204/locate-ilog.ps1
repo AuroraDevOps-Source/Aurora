@@ -1,0 +1,2 @@
+$ErrorActionPreference='Stop'
+[pscustomobject]@{Computer=$env:COMPUTERNAME;DatabaseExists=Test-Path -LiteralPath 'D:\db\ilog\OPERATIONS.FDB';Services=@(Get-Service | Where-Object {$_.Name -match 'Firebird|Interbase'} | Select-Object Name,Status);Listeners=@(Get-NetTCPConnection -State Listen -LocalPort 3050 -ErrorAction SilentlyContinue|Select-Object LocalAddress,LocalPort)} | ConvertTo-Json -Depth 4

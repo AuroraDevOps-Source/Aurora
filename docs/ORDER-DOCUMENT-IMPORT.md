@@ -29,7 +29,7 @@ Tenant administrators can edit **Settings → Document conversion → Extraction
 
 Conversion calls `POST /api/document-convert/service` with multipart `file` and `prompt` using the company's `DocumentService` credential. Aurora combines its required response format, the global extraction instructions, and the authenticated tenant's form-specific instructions. Aurora staff administrators can edit the global instructions under Settings → Document conversion. Tenant administrators can read the global instructions and edit their company instructions. Sample previews use unsaved edits. Migration `0055_global_document_settings.sql` seeds the Prepaid, Collect and Third Party BOL billing rules. Migration `0053_document_extraction_instructions.sql` copies the current carrier instructions to existing tenants. New tenants start with the shared format and rules, which are also used when the instructions are cleared. Recognized Crown XLSX reports use the built-in reader.
 
-Conversion returns drafts for review. Users review missing identifiers/addresses and dates (a missing date defaults to today), select a terminal, and create orders with the selected Nova status (or the local workspace's initial status). Extracted ownership and lifecycle identifiers are discarded.
+Conversion returns drafts for review. Users review missing identifiers/addresses and dates (a missing date defaults to today), optionally select an origin terminal, and create orders with the selected Nova status (or the local workspace's initial status). A blank origin terminal does not block review or creation; a selected terminal is still validated against Nova. Extracted ownership and lifecycle identifiers are discarded.
 
 Create normalizes PRO numbers and checks duplicates before saving. Successfully saved rows are removed from the pending list; if a later save fails, its remaining rows stay available and the created count is shown. Existing order numbers are rejected by normal create validation, never overwritten. After an ambiguous network failure, check the orders list before retrying. Existing date/status/search filters still apply after import.
 
@@ -38,7 +38,7 @@ Checks: `dotnet run --project tests/OrderDocumentImportChecks`; Hub `DocumentIma
 
 ## Tag mapping and duplicate protection (2026-11-02)
 
-Extraction returns an array of `OrderDocumentDraft` objects. `TagNumber` retains the printed Tag, and `OrderDocumentDraft.SplitTag` derives a canonical positive numeric PRO (up to nine digits) and terminal prefix. For example `MCO3706592` becomes PRO `3706592` / terminal `MCO`. Leading zeroes are removed; embedded letters, negative numbers and malformed Tags are rejected rather than silently changing their identity. Each row selects its own terminal; missing/mismatching terminals must be corrected before create.
+Extraction returns an array of `OrderDocumentDraft` objects. `TagNumber` retains the printed Tag, and `OrderDocumentDraft.SplitTag` derives a canonical positive numeric PRO (up to nine digits) and terminal prefix. For example `MCO3706592` becomes PRO `3706592` / terminal `MCO`. Leading zeroes are removed; embedded letters, negative numbers and malformed Tags are rejected rather than silently changing their identity. Each row can select its own terminal or leave it unassigned; a selected terminal takes precedence over the Tag prefix.
 
 `BillOfLading` alone maps to `TmsOrder.Reference` / Nova `PBBOL`. `ShipmentReference`, `HouseAirWaybill` and `MasterAirWaybill` are reviewed separately and retained as labeled notes, with the original Tag. There is no identifier fallback. Extraction explicitly leaves blank labels blank, takes actual Weight rather than Dim Weight, and retains printed freight descriptions/dimensions in notes without fabricating lines or units. The existing Nova lifecycle writer's delivery-only and feature-switch restrictions remain in effect; extracting a pickup does not enable unsupported native writes.
 
@@ -80,6 +80,8 @@ The legacy `/firebird/orders/import/preflight` endpoint now returns success with
 Conversion attempts a lookup of shipper, consignee and bill-to names in the current tenant's Nova ACCOUNT master. A case-insensitive, trimmed name match must be unique after applying any supplied city, state and ZIP. A matching master must contain a street address. Its stored address replaces the extracted address before review; each party displays the lookup outcome. Missing, ambiguous or unavailable matches retain the extracted fields and do not block conversion.
 
 Native creation repeats the lookup using the reviewed names and locality. Matched stops retain the Nova account link, third address line and valid master coordinates; bill-to retains its account link. No external geocoding is introduced.
+
+If a completed Bill To lookup finds no matching Nova account, review and native creation set the order status to **21**. Imported billing details remain available, but an unrecognized account code is not written as a Nova account link. Creation repeats the lookup and checks any account link in its transaction. A matched account keeps the selected status; missing shipper/consignee matches, a blank Bill To, and unavailable lookups do not trigger this rule. Daily-report ambiguous Bill To matches still require review before creation. Status 21 must exist in the connected Nova database.
 
 ### Crown spreadsheet reports
 
@@ -129,3 +131,19 @@ uses this BOL mapping and preserves the printed service text. A saved form rule 
 PDFs through the configurable extraction path. The annotated mockup is a mapping
 reference; validate extraction against an original, unannotated Article PDF before
 production rollout. Confirm the contract mapping for each printed service with Mike.
+
+### Waylanders Article accounts — December 4, 2026
+
+Migration `0079_waylanders_article_accounts.sql` enables Article account mapping only
+in Waylanders' saved form rules and corrects the legacy company instructions. Article
+headers use `ARTICLE` as Bill To. The optional Origin terminal selection maps `JAX`
+to shipper `ARTICLEJAX` and `TLH` to `ARTICLETLH`. Changing the selection clears the
+previous shipper address and resolves the selected branch from Nova. Clearing the
+selection leaves the shipper named Article without guessing a branch or address.
+Bill To stays `ARTICLE`; the recipient remains the consignee. Other tenants/forms
+retain their existing behavior.
+
+Both conversion and native address lookup use the authenticated tenant's rules;
+extraction cannot enable this mapping itself. The review and native creation paths
+allow an unassigned origin. The dropdown uses the tenant's actual Nova `LOCMAST`
+records, and selected terminals retain native validation.

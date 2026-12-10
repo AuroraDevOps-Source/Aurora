@@ -131,13 +131,22 @@ public sealed partial class FirebirdRoutingSource
                 foreach(var key in new[]{"PB_BILL_ID","OPS_ACCTID"})
                     if(values.GetValueOrDefault(key) is string accountId && !string.IsNullOrWhiteSpace(accountId)
                         && !await db.ExecuteScalarAsync<bool>(new CommandDefinition("SELECT EXISTS(SELECT 1 FROM ACCOUNT WHERE AC_CUST=@accountId) FROM RDB$DATABASE",new{accountId},tx,cancellationToken:ct)))
-                        throw new FormatException(document is not null && key=="PB_BILL_ID"
-                            ? $"Bill-to account {accountId} was not found in this Nova database. Verify the code or correct the bill-to account in review."
-                            : "Choose an account in this Nova database or enter the name manually.");
-            if (document is not null && header["PB_LOCATION"] is null) throw new FormatException("Choose a Nova terminal before creating the order.");
-            Required(header,"PB_LOCATION");
+                    {
+                        if(document is null || key!="PB_BILL_ID")
+                            throw new FormatException("Choose an account in this Nova database or enter the name manually.");
+                        // Recheck under the create transaction in case the account disappeared after review.
+                        values[key]=null;
+                        header["PB_STATUS"]=NovaDocumentImport.MissingBillToStatus;
+                        document.BillToAccountNotFound=true;
+                        document.NativeStatusId=NovaDocumentImport.MissingBillToStatus;
+                        document.AddressLookupMessages=[..document.AddressLookupMessages,
+                            $"Bill to: account {accountId} was not found in Nova; order status set to {NovaDocumentImport.MissingBillToStatus} without an account link."];
+                    }
+            if(document is null)Required(header,"PB_LOCATION");
             Required(header,"PB_STATUS");await ValidTerminal(db,tx,header["PB_LOCATION"],ct);
-            if(await db.ExecuteScalarAsync<int>(new CommandDefinition("SELECT COUNT(*) FROM CT_STAT WHERE CTS_ID=@status AND (CTS_ORDER_VISIBLE='Y' OR CTS_ID=110)",new{status=header["PB_STATUS"]},tx,cancellationToken:ct))!=1)throw new FormatException("Choose a valid order status.");
+            // Nova stores an unassigned origin as blank in this NOT NULL column.
+            if(document is not null)header["PB_LOCATION"] ??= "";
+            if(await db.ExecuteScalarAsync<int>(new CommandDefinition("SELECT COUNT(*) FROM CT_STAT WHERE CTS_ID=@status AND (CTS_ORDER_VISIBLE='Y' OR CTS_ID=110 OR (@documentImport=1 AND CTS_ID=@missingBillToStatus))",new{status=header["PB_STATUS"],documentImport=document is not null?1:0,missingBillToStatus=NovaDocumentImport.MissingBillToStatus},tx,cancellationToken:ct))!=1)throw new FormatException("Choose a valid order status.");
             var autoPro=document is not null && header["PBNUM"] is null;
             string? importReference=null;
             if(autoPro)

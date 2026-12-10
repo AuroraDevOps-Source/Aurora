@@ -41,10 +41,11 @@ public partial class NovaRecords
             ? [..row.Issues, ..DataRequirements.Depot(code, terminal.Latitude, terminal.Longitude)]
             : row.Issues;
     }
-    bool CanSelect(NovaRecordSummary row) => OrderIssues(row).Length==0 && _planningError is null && PlanningOrder(row) is { Status: WorkspaceOrderStatus.Ready, ManifestId: null, OptimizationDraftId: null };
+    bool CanSelect(NovaRecordSummary row) => !row.Hold && OrderIssues(row).Length==0 && _planningError is null && PlanningOrder(row) is { Hold: false, Status: WorkspaceOrderStatus.Ready, ManifestId: null, OptimizationDraftId: null };
     IEnumerable<NovaRecordSummary> PageAvailable => _rows.Where(CanSelect);
     bool AllPageSelected => PageAvailable.Any() && PageAvailable.All(row => _selectedOrders.Contains(row.Id));
     string SelectionHint(NovaRecordSummary row) => CanSelect(row) ? "Shift-click to select a range on this page"
+        : row.Hold || PlanningOrder(row)?.Hold==true ? OrderHold.Message(row.Number)
         : _planningError is not null ? "Planning availability could not be loaded. Refresh to retry."
         : _consolidationOrders.Contains(row.Id)?"Customer consolidation: held or assigned automatically without route optimization."
         : PlanningOrder(row)?.OptimizationDraftId is not null ? "Already in an open plan. Resume or cancel that plan to release this order."

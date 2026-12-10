@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "/opt/aurora-auth/releases/20261209-shipscribe-hold-1-verify.py", line 13, in <module>
+    assert login.status==200,'Administrator login failed: '+str(login.status)
+           ^^^^^^^^^^^^^^^^^
+AssertionError: Administrator login failed: 401

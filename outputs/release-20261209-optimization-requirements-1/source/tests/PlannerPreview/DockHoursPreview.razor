@@ -1,0 +1,8 @@
+@using Aurora.Contracts
+<main style="padding:24px;max-width:1100px;margin:auto">
+    <h1>Receiving dock hours</h1>
+    <Aurora.Client.Pages.Shared.DockHoursEditor Code="DOCK_PREVIEW" InitialAddress="@Address" />
+</main>
+@code {
+    static DockAddress Address=>new(){Address="1200 Commerce Drive",City="Pittsburgh",State="PA",PostalCode="15222",Country="US"};
+}

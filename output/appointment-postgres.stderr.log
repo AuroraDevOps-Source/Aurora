@@ -1,0 +1,12 @@
+2026-12-09 13:37:33.510 EST [4184] LOG:  starting PostgreSQL 18.6 on x86_64-windows, compiled by msvc-19.44.35229, 64-bit
+2026-12-09 13:37:33.513 EST [4184] LOG:  listening on IPv4 address "127.0.0.1", port 55489
+2026-12-09 13:37:33.690 EST [21880] LOG:  database system was shut down at 2026-12-09 12:25:16 EST
+2026-12-09 13:37:33.703 EST [4184] LOG:  database system is ready to accept connections
+2026-12-09 13:37:33.938 EST [26388] FATAL:  role "Bryan" does not exist
+2026-12-09 13:42:22.244 EST [4184] LOG:  received fast shutdown request
+2026-12-09 13:42:22.248 EST [4184] LOG:  aborting any active transactions
+2026-12-09 13:42:22.255 EST [4184] LOG:  background worker "logical replication launcher" (PID 19060) exited with exit code 1
+2026-12-09 13:42:22.256 EST [17844] LOG:  shutting down
+2026-12-09 13:42:22.259 EST [17844] LOG:  checkpoint starting: shutdown immediate
+2026-12-09 13:42:22.426 EST [17844] LOG:  checkpoint complete: wrote 100 buffers (0.6%), wrote 3 SLRU buffers; 0 WAL file(s) added, 0 removed, 1 recycled; write=0.065 s, sync=0.087 s, total=0.170 s; sync files=72, longest=0.004 s, average=0.002 s; distance=481 kB, estimate=481 kB; lsn=0/2045F08, redo lsn=0/2045F08
+2026-12-09 13:42:22.496 EST [4184] LOG:  database system is shut down

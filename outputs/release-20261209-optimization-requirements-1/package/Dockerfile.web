@@ -1,0 +1,2 @@
+FROM aurora-auth-web:20261209-shipscribe-hold-1
+COPY web/ /usr/share/nginx/html/

@@ -65,6 +65,8 @@ public sealed partial class PreviewHttp : HttpMessageHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         var apiPath = request.RequestUri!.AbsolutePath;
+        if(await HotOrdersPreview(request,ct) is {} hotResponse)return hotResponse;
+        if(await DockHoursPreview(request,ct) is {} dockResponse)return dockResponse;
         if(apiPath=="/api/v1/synchronization/mode")return new(HttpStatusCode.OK){Content=JsonContent.Create(new WorkspaceMode(request.Headers.Contains("X-Preview-Local")))};
         if(await EquipmentPreview(request,ct) is {} equipmentResponse)return equipmentResponse;
         if(await LargePlanPreview(request,ct) is {} largePlanResponse)return largePlanResponse;

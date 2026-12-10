@@ -10,6 +10,14 @@ public static class OrderWorkspaceEndpoints
     public static void MapOrderWorkspaceEndpoints(this IEndpointRouteBuilder app)
     {
         var group=app.MapGroup("/api/v1/aurora").RequireAuthorization().AddEndpointFilter<LocalWorkspaceFilter>();
+        group.MapGet("/customers/{code}/dock-hours", (string code,IPlanningDataSource source,DockHoursStore store,CustomerStore customers,CancellationToken ct)=>Guard(async()=>{
+            await RequireDockCustomer(code,source,customers,ct);
+            return Results.Ok(await store.Read(source.DockHoursSourceKey,code,ct));
+        }));
+        group.MapPut("/customers/{code}/dock-hours", (string code,CustomerDockHours input,IPlanningDataSource source,DockHoursStore store,CustomerStore customers,CancellationToken ct)=>Guard(async()=>{
+            await RequireDockCustomer(code,source,customers,ct);
+            return Results.Ok(await store.Save(source,code,input,ct));
+        }));
         group.MapGet("/firebird/manifests/{id:long}", (long id,FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>{
             var result=await source.ReadManifests(null,null,null,true,ct,manifestId:id);
             return result.Manifests.SingleOrDefault() is {} manifest ? Results.Ok(manifest) : Results.NotFound(new ApiErrorDto("Manifest no longer exists."));
@@ -117,6 +125,11 @@ public static class OrderWorkspaceEndpoints
             var result=await sessions.Completed(input.SessionId,id,context.User,ct);
             return Results.Ok(await store.Finish(id,input.SessionId,PlanningSessions.Owner(context.User),result,ct,input.Vehicles,await sessions.CompletedRequest(input.SessionId,id,context.User,ct)));
         }));
+    }
+    private static async Task RequireDockCustomer(string code,IPlanningDataSource source,CustomerStore customers,CancellationToken ct)
+    {
+        if(source is FirebirdRoutingSource native) { await native.ReadMaster("customers",code,ct); return; }
+        if(!(await customers.List(ct)).Any(c=>c.Code.Equals(code,StringComparison.OrdinalIgnoreCase))) throw new KeyNotFoundException("Customer no longer exists.");
     }
     internal static async Task<IResult> Guard(Func<Task<IResult>> action)
     {

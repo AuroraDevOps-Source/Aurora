@@ -1,0 +1,61 @@
+PASS missing schedules leave deliveries unrestricted
+PASS split receiving hours preserve the lunch closure
+PASS 30-minute unloading must start by 11:30 before noon closing
+PASS closing time is enforced as latest completion
+PASS orders at the same coordinates do not inherit another order's hours
+PASS applicable dock hours are available to preview and result displays
+PASS preparing twice is idempotent
+PASS closed days leave a clear scheduling reason
+PASS closed deliveries are excluded from the provider request while other orders remain
+PASS closed orders are restored to complete result totals and unassigned rows
+PASS dock reasons stay readable and raw provider responses stay unchanged
+PASS all-closed selections are recognized without a provider request
+PASS all-closed selections produce a valid zero-route result
+PASS holiday closures override weekly receiving hours
+PASS special-date hours replace the regular day
+PASS confirmed appointments intersect dock hours
+PASS appointment conflicts leave the order unassigned instead of blocking other orders
+PASS unconfirmed appointments do not override dock hours
+PASS service too long for any window is left unassigned
+PASS existing location restrictions and setup duration survive intersection
+PASS changing route dates rebuilds availability without retaining a stale closed-day exclusion
+PASS adjacent midnight windows allow continuous overnight unloading
+PASS spring daylight-saving change uses real elapsed unloading time
+PASS repeated opening times use the conservative later occurrence
+PASS dock time zone is independent of the route's departure zone
+PASS unknown time zone is rejected
+PASS zero-length windows are rejected
+PASS overlapping windows are rejected
+PASS invalid clock values are rejected
+PASS duplicate special dates are rejected
+PASS duplicate weekdays are rejected
+PASS address matching ignores case and repeated whitespace
+PASS different delivery suites retain separate schedules
+PASS duplicate delivery-location schedules are rejected
+PASS multi-day plans include Friday and Monday windows while skipping a closed weekend
+PASS manual pinning cannot route a closed-dock order or leave a dangling provider constraint
+PASS quick updates do not seed an old visit to a now-closed dock
+37 dock-hour rule checks passed.
+PASS saved schedules round-trip through tenant-scoped PostgreSQL
+PASS concurrent dock changes require a reload instead of overwriting
+PASS current location schedule attaches to the delivery
+PASS older snapshots require refreshed address identity before matching dock hours
+PASS client metadata cannot remove the saved draft's dock restriction
+PASS another address under the same customer remains independent
+PASS terminal-transfer legs do not inherit the consignee's receiving hours
+PASS pickup work does not inherit delivery receiving hours
+PASS dock schedules cannot leak to another tenant
+PASS row-level security requires tenant membership
+PASS native database schedules are isolated from local customer codes
+PASS schedules are isolated between Nova databases
+PASS valid unloading inside dock hours passes the manifest guard
+PASS manifest creation rejects unloading after the dock closes
+PASS changed dock hours invalidate an already optimized result
+PASS re-optimization loads newly saved closures
+PASS removing a schedule restores the original location without stale slot restrictions
+PASS the real workspace draft/run path loads current customer dock hours
+PASS the real Finish path blocks a late dock closure
+PASS rejected dock changes create no partial manifests
+PASS Hold remains authoritative when dock hours are configured
+Dock-hours database checks passed.
+58 total dock-hour checks passed.

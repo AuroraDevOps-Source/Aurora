@@ -1,0 +1,93 @@
+@inject HttpClient Http
+
+@if(_error is not null){<p class="alert" role="alert">@_error</p>}
+@if(_message is not null){<p role="status">@_message</p>}
+<section class="planning-card equipment-types">
+    @if(!_editing)
+    {
+        <div class="tms-filters">
+            <label class="field">Find equipment type<input @bind="_search" @bind:event="oninput" placeholder="Code or description" @onkeydown="SearchKey" /></label>
+            <button class="outline-button" disabled="@_busy" @onclick="Reload">Search / Refresh</button>
+            <button class="primary-button" disabled="@(_busy || !_loaded)" @onclick="New">Add</button>
+        </div>
+        @if(_busy){<p role="status">Loading equipment types…</p>}
+        <div class="manifest-table-wrap"><table class="manifest-table">
+            <thead><tr><th>Type code</th><th>Description</th><th>Payload (lb)</th><th>Volume (ft³)</th><th>Cost / mile</th><th>PTV profile</th></tr></thead>
+            <tbody>@foreach(var type in FilteredTypes)
+            {
+                <EditGridRow Disabled="@_busy" OnEdit="()=>Edit(type)">
+                    <td><strong>@type.Code</strong></td><td>@type.Description</td><td>@(type.Payload?.ToString("N0") ?? "—")</td><td>@(type.Cubes?.ToString("N0") ?? "—")</td><td>@(type.PerMile is {} cost ? $"${cost:N2}" : "—")</td><td>@EquipmentRoutingProfiles.Choices.GetValueOrDefault(type.Profile(),type.Profile())</td>
+                </EditGridRow>
+            }</tbody>
+        </table></div>
+        @if(_loaded && !_busy && !FilteredTypes.Any()){<p>No equipment types match your search.</p>}
+        <div class="tms-selection"><span>@FilteredTypes.Count() equipment types</span></div>
+    }
+    else
+    {
+        <div class="catalog-form">
+            <EditForm Model="_edit" OnValidSubmit="Save" @key="_edit">
+                <div class="tms-selection">
+                    <h2>@(_existing ? $"Edit equipment type · {_edit.Code}" : "New equipment type")</h2>
+                    @if(_existing){<DeleteRecordButton @key="_edit" RecordType="equipment type" ButtonText="Delete" Name="@_edit.Code" Disabled="@_busy" OnDelete="Delete" />}
+                    <button type="button" class="outline-button" disabled="@_busy" @onclick="Cancel">Cancel</button>
+                    <button type="submit" class="primary-button" disabled="@_busy">@(_busy ? "Saving…" : "Save")</button>
+                </div>
+                <ValidationSummary />
+                <div class="type-editor-groups">
+                    <fieldset class="record-section record-section-pair" disabled="@_busy"><legend>Equipment type</legend>
+                        <div class="record-fields">
+                            <label class="field">Type code<InputText @bind-Value="_edit.Code" maxlength="80" disabled="@_existing" /></label>
+                            <label class="field">Description<InputText @bind-Value="_edit.Description" maxlength="200" /></label>
+                        </div>
+                    </fieldset>
+                    <fieldset class="record-section" disabled="@_busy"><legend>Optimization</legend>
+                        <div class="record-fields">
+                            <label class="field">Payload capacity (lb)<InputNumber @bind-Value="_edit.Payload" min="0" step="any" /></label>
+                            <label class="field">Cubic planning capacity (ft³)<InputNumber @bind-Value="_edit.Cubes" min="1" step="1" /></label>
+                            <label class="field">PTV routing profile<InputSelect @bind-Value="_edit.RoutingProfile">@foreach(var profile in EquipmentRoutingProfiles.Choices){<option value="@profile.Key">@profile.Value (@profile.Key)</option>}</InputSelect></label>
+                            <label class="field">Cost per mile ($)<InputNumber @bind-Value="_edit.PerMile" min="0" step="0.01" /></label>
+                        </div>
+                    </fieldset>
+                </div>
+            </EditForm>
+        </div>
+    }
+</section>
+
+@code {
+    const string Url="api/v1/aurora/firebird/equipment-types";
+    EquipmentTypeTemplate[] _types=[];
+    EquipmentTypeTemplate _edit=Blank();
+    bool _busy,_loaded,_existing,_editing;
+    string _search="";
+    string? _error,_message;
+    static EquipmentTypeTemplate Blank()=>new(){RoutingProfile="USA_5_DELIVERY"};
+    protected override Task OnInitializedAsync()=>Reload();
+    void New(){_edit=Blank();_existing=false;_editing=true;_error=_message=null;}
+    void Edit(EquipmentTypeTemplate type){_edit=type.Copy();_edit.RoutingProfile=type.Profile();_existing=true;_editing=true;_error=_message=null;}
+    IEnumerable<EquipmentTypeTemplate> FilteredTypes=>_types.Where(t=>$"{t.Code} {t.Description}".Contains(_search,StringComparison.OrdinalIgnoreCase));
+    void Cancel(){_editing=false;_edit=Blank();_existing=false;_error=_message=null;}
+    Task SearchKey(KeyboardEventArgs e)=>e.Key=="Enter"?Reload():Task.CompletedTask;
+    Task Reload()=>Work(async()=>{
+        using var response=await Http.GetAsync(Url);await ApiResponse.Check(response);
+        _types=await response.Content.ReadFromJsonAsync<EquipmentTypeTemplate[]>()??[];_loaded=true;
+    });
+    Task Delete()=>Work(async()=>{
+        using var response=await Http.DeleteAsync($"{Url}?code={Uri.EscapeDataString(_edit.Code)}&revision={_edit.Revision}");
+        await ApiResponse.Check(response);
+        _types=_types.Where(t=>t.Code!=_edit.Code).ToArray();
+        Cancel();
+        _message="Equipment type deleted.";
+    });
+    Task Save()=>Work(async()=>{
+        _edit.ValidateForPlanning();
+        using var response=_existing?await Http.PutAsJsonAsync(Url,_edit):await Http.PostAsJsonAsync(Url,_edit);
+        await ApiResponse.Check(response);
+        _edit=(await response.Content.ReadFromJsonAsync<EquipmentTypeTemplate>())!;_existing=true;
+        _types=_types.Where(t=>t.Code!=_edit.Code).Append(_edit.Copy()).OrderBy(t=>t.Code,StringComparer.Ordinal).ToArray();
+        _editing=false;
+        _message="Equipment type saved. It is available for new plans and equipment.";
+    });
+    async Task Work(Func<Task> action){if(_busy)return;_busy=true;_error=_message=null;try{await action();}catch(Exception ex){_error=ex.Message;}finally{_busy=false;}}
+}

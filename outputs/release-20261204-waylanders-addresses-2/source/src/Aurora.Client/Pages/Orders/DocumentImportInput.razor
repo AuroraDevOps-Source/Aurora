@@ -1,0 +1,56 @@
+<section class="import-entry" aria-label="Convert documents to orders">
+ @if(Error is not null){<p class="alert" role="alert">@Error</p>}
+ @if(Message is not null){<p class="import-success" role="status">@Message</p>}
+ <fieldset disabled="@Disabled" class="import-inputs">
+  <div class="import-panels">
+   <section class="import-panel @(File is not null ? "is-selected" : null)">
+    <header class="import-panel-heading"><span class="import-icon mdi mdi-file-upload-outline" aria-hidden="true"></span><h2>Upload document</h2>@if(File is not null){<span class="import-ready">Ready</span>}</header>
+    <div class="import-dropzone @(!string.IsNullOrWhiteSpace(Text) ? "is-disabled" : null)">
+     <span class="mdi mdi-cloud-upload-outline import-drop-icon" aria-hidden="true"></span>
+     <strong>Drop a file here</strong><span class="import-or">or</span><span class="import-browse">Browse files</span>
+     <InputFile id="import-source-file" @key="FileVersion" OnChange="OnFileSelected" disabled="@(!string.IsNullOrWhiteSpace(Text))" aria-label="Upload document: browse or drop a file" accept="@Accept" />
+    </div>
+    @if(File is not null){<div class="import-file"><span class="mdi mdi-file-document-outline" aria-hidden="true"></span><div><strong>@File.Name</strong><small>@FileSize(File.Size)</small></div><button type="button" class="text-button" @onclick="OnClearFile">Remove</button></div>}
+    else {<p class="import-formats">@Formats &middot; Up to 10 MB</p>}
+    @if(!string.IsNullOrWhiteSpace(Text)){<p class="import-source-hint">Clear the pasted text to upload a file.</p>}
+   </section>
+   <section class="import-panel @(!string.IsNullOrWhiteSpace(Text) ? "is-selected" : null)">
+    <header class="import-panel-heading"><span class="import-icon mdi mdi-clipboard-text-outline" aria-hidden="true"></span><h2>Paste text</h2><button type="button" class="text-button import-clear" disabled="@(Text.Length==0)" @onclick="OnClearText">Clear</button></header>
+    <label class="import-text-label"><span class="import-visually-hidden">Order details</span><textarea class="import-text" value="@Text" @oninput="e=>TextChanged.InvokeAsync(e.Value?.ToString()??string.Empty)" rows="9" disabled="@(File is not null)"></textarea></label>
+    <div class="import-text-meta"><span>@(File is not null ? "Remove the file to paste text." : "Paste order details from an email or document.")</span><span>@Text.Length.ToString("N0") characters</span></div>
+   </section>
+  </div>
+  <div class="import-action-bar">
+   <div class="import-action-information">
+   <div class="import-action-status" role="status">
+    @if(Busy){<span class="import-spinner" aria-hidden="true"></span><span>@Progress</span>}
+    else if(File is not null){<span class="mdi mdi-check-circle-outline" aria-hidden="true"></span><span>Document ready to convert</span>}
+    else if(!string.IsNullOrWhiteSpace(Text)){<span class="mdi mdi-check-circle-outline" aria-hidden="true"></span><span>Text ready to convert</span>}
+    else {<span>Upload a document or paste text to begin.</span>}
+   </div>
+   @if(Destination is not null){<p class="import-destination">Orders will be created in <strong>@Destination</strong>.</p>}
+   </div>
+   <button class="primary-button import-convert" disabled="@(!CanConvert || Busy)" @onclick="OnConvert">@(Busy ? "Converting..." : "Convert to orders")<span class="mdi mdi-arrow-right" aria-hidden="true"></span></button>
+  </div>
+ </fieldset>
+</section>
+@code {
+ [Parameter] public IBrowserFile? File {get;set;}
+ [Parameter] public int FileVersion {get;set;}
+ [Parameter] public string Text {get;set;}="";
+ [Parameter] public EventCallback<string> TextChanged {get;set;}
+ [Parameter] public bool Disabled {get;set;}
+ [Parameter] public bool Busy {get;set;}
+ [Parameter] public bool CanConvert {get;set;}
+ [Parameter] public string? Progress {get;set;}
+ [Parameter] public string? Error {get;set;}
+ [Parameter] public string? Message {get;set;}
+ [Parameter] public string? Destination {get;set;}
+ [Parameter] public string Accept {get;set;}=".pdf,.csv,.tsv,.txt,.xlsx,.docx,.tif,.tiff,.jpeg,.jpg,.png,.webp,.gif,.bmp";
+ [Parameter] public string Formats {get;set;}="PDF, Word, Excel, CSV, text, or images";
+ [Parameter] public EventCallback<InputFileChangeEventArgs> OnFileSelected {get;set;}
+ [Parameter] public EventCallback OnClearFile {get;set;}
+ [Parameter] public EventCallback OnClearText {get;set;}
+ [Parameter] public EventCallback OnConvert {get;set;}
+ static string FileSize(long size)=>size>=1024*1024?$"{size/(1024d*1024):0.0} MB":$"{Math.Max(1,Math.Ceiling(size/1024d)):0} KB";
+}

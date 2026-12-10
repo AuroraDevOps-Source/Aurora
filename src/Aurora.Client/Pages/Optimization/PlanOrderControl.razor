@@ -16,7 +16,7 @@ else
             <option value="@CurrentTruck">Move to route…</option>
             @foreach (var truck in Trucks.Where(t => t != CurrentTruck)) { <option value="@truck">@Label(truck)</option> }
         </select>
-        <button type="button" class="remove-order" title="Remove from plan" aria-label="Remove @OrderId from plan" disabled="@Disabled" @onclick='() => Apply(PlanOrderDecisions.Excluded)'>&times;</button>
+        <button type="button" class="remove-order" title="@(_hot ? "Hot orders must ship" : "Remove from plan")" aria-label="Remove @OrderId from plan" disabled="@(Disabled || _hot)" @onclick='() => Apply(PlanOrderDecisions.Excluded)'>&times;</button>
     }
     else if (_choosing)
     {
@@ -48,11 +48,12 @@ else
     private List<string> Trucks = [];
     private IReadOnlyDictionary<string,string> _labels = new Dictionary<string,string>();
     private string Label(string id)=>_labels.GetValueOrDefault(id,id);
-    private bool _choosing;
+    private bool _choosing, _hot;
     protected override void OnParametersSet()
     {
         var root = SourceRoot??RoutingInput.Parse(SourceJson);
         Decision = PlanOrderDecisions.Get(root, OrderId);
+        _hot = OrderHot.IsHot(root, OrderId);
         _labels=Choices??TypeFleetPlanning.RouteChoices(root,[]);
         Trucks=_labels.Keys.ToList();
     }

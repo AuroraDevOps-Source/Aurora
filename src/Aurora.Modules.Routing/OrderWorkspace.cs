@@ -125,6 +125,7 @@ public sealed class OrderWorkspace(NpgsqlConnectionFactory factory, ITenantConte
         var source = firebird ?? throw new FormatException("Configure a Nova connection first.");
         if (source.Enabled) await source.Lock(db, tx, ct);
         var orders = (await new TmsStore(factory, tenant).OrdersById(input.SourceId, input.OrderIds, ct)).ToArray();
+        OrderHold.RequireReleased(orders);
         if (orders.Any(o => o.Status != WorkspaceOrderStatus.Ready || o.ManifestId is not null || o.OptimizationDraftId is not null))
             throw new FormatException("Some selected orders are no longer available. Refresh Orders and review your selection.");
         var nodes = await source.ReadTerminals(ct);
@@ -177,6 +178,7 @@ public sealed class OrderWorkspace(NpgsqlConnectionFactory factory, ITenantConte
         }
         if(receiving is not null)selectedJson=RoutingInput.Parse(LineHaulPlanning.Prepare(selectedJson.ToJsonString(),active,receiving));
         await firebird.RejectConsolidationOrders(selectedJson.ToJsonString(),ct);
+        await firebird.RejectHeldOrders(selectedJson.ToJsonString(),ct);
         if (RoutingInput.Text(selectedJson["reporting"]?["firebirdSource"]) is not null)
             selectedJson = RoutingInput.Parse(await firebird.ResolveOrdersForPlanning(selectedJson.ToJsonString(), ct));
         var orders = await new TmsStore(factory, tenant).OrdersById(input.SourceId, input.OrderIds, ct);
@@ -195,6 +197,8 @@ public sealed class OrderWorkspace(NpgsqlConnectionFactory factory, ITenantConte
         selected = MultiDayPlanning.Apply(selected,planningDate,input.ReturnDate??planningDate,input.ReturnBy??"18:00",input.RestRules);
         selected = await firebird.ExcludeBookedTrucks(selected,planningDate,ct);
         selected=OptimizationLabor.Apply(selected,await DriverCostPerHour(ct));
+        selected=await new OrderRoutingFlagsStore(factory,tenant).Apply(selected,selected,input.SourceId,ct);
+        selected=await new DockHoursStore(factory,tenant).Apply(selected,selected,firebird,ct);
         var name = $"{PlanningBatch.Label(batch)} · {terminals[0]}" + (receiving is not null ? $" → {receiving.Code}" : "") + (input.ShipDate is { } day ? $" · {day:MMM d}" : "");
         // Lock the order rows so two planners cannot open plans on the same freight at once.
         var available = await db.QueryAsync<string>(new CommandDefinition("SELECT id FROM aurora_order WHERE tenant_id=@TenantId AND source_id=@SourceId AND id=ANY(@OrderIds) AND status='ReadyToRoute' AND deleted_at IS NULL FOR UPDATE",new{tenant.TenantId,input.SourceId,input.OrderIds},tx,cancellationToken:ct));
@@ -231,6 +235,8 @@ public sealed class OrderWorkspace(NpgsqlConnectionFactory factory, ITenantConte
             // Do not display the retired demo fleet when reopening a pre-migration draft.
             var catalog=TypeFleetPlanning.Enabled(RoutingInput.Parse(draft.RequestJson))?await source.ReadPlanningFleet(ct):await source.ReadFleet(ct);
             var rebuilt=FleetPlanning.ApplySavedFleet(draft.RequestJson,catalog,terminal);
+            rebuilt=await new OrderRoutingFlagsStore(factory,tenant).Apply(rebuilt,draft.RequestJson,draft.SourceId,ct);
+            rebuilt=await new DockHoursStore(factory,tenant).Apply(rebuilt,draft.RequestJson,source,ct);
             draft=draft with {RequestJson=OptimizationLabor.Apply(rebuilt,await DriverCostPerHour(ct))};
         }
         return draft;
@@ -251,6 +257,7 @@ public sealed class OrderWorkspace(NpgsqlConnectionFactory factory, ITenantConte
         request=LineHaulPlanning.RestoreDestination(draft.RequestJson,request);
         request=ManifestReplanning.Protect(draft.RequestJson,request);
         await firebird!.RejectConsolidationOrders(draft.RequestJson,ct);
+        await firebird.RejectHeldOrders(draft.RequestJson,ct);
         var root=RoutingInput.Parse(request);var saved=RoutingInput.Parse(draft.RequestJson);
         root["reporting"]!["fleetMode"]=saved["reporting"]?["fleetMode"]?.DeepClone();
         root["reporting"]!["planningTypes"]=saved["reporting"]?["planningTypes"]?.DeepClone();
@@ -259,7 +266,22 @@ public sealed class OrderWorkspace(NpgsqlConnectionFactory factory, ITenantConte
         OptimizationLabor.ClearDriverAssignments(root);
         var catalog=TypeFleetPlanning.Enabled(root)?await firebird!.ReadPlanningFleet(ct):await firebird!.ReadFleet(ct);
         var rebuilt=MultiDayPlanning.ApplyRest(PlannerEdits.FitTrafficMode(FleetPlanning.ApplySavedFleet(root.ToJsonString(),catalog,terminal)));
+        rebuilt=await new OrderRoutingFlagsStore(factory,tenant).Apply(rebuilt,draft.RequestJson,draft.SourceId,ct);
+        rebuilt=await new DockHoursStore(factory,tenant).Apply(rebuilt,draft.RequestJson,firebird,ct);
         return OptimizationLabor.Apply(rebuilt,await DriverCostPerHour(ct));
+    }
+    public async Task ValidateRoutingResult(Guid draftId,string owner,OptimizationResultDto result,CancellationToken ct,string? acceptedRequest=null)
+    {
+        await using var db=await factory.OpenConnectionAsync(ct);
+        await using var tx=await db.BeginTransactionAsync(ct);
+        if(firebird?.Enabled==true)await firebird.Lock(db,tx,ct);
+        var draft=await db.QuerySingleOrDefaultAsync<OrderDraftDto>(new CommandDefinition("SELECT id,source_id AS SourceId,name AS FileName,request::text AS RequestJson,finished_session IS NOT NULL AS Finished,batch AS Batch,cancelled_at IS NOT NULL AS Cancelled FROM aurora_planning_draft WHERE tenant_id=@TenantId AND id=@draftId AND owner_id=@owner",new{tenant.TenantId,draftId,owner},tx,cancellationToken:ct))??throw new FormatException("Planning selection not found.");
+        if(draft.Finished || draft.Cancelled)throw new FormatException("This plan is already finished or cancelled.");
+        var current=await new OrderRoutingFlagsStore(factory,tenant).Apply(acceptedRequest??draft.RequestJson,draft.RequestJson,draft.SourceId,db,tx,ct);
+        OrderAppointment.RequireRoutable(current,result.Routes);
+        OrderHot.RequireScheduled(current,result.Routes);
+        if(firebird?.Enabled==true)await firebird.RejectHeldOrders(draft.RequestJson,ct);
+        await tx.CommitAsync(ct);
     }
     public async Task<IReadOnlyList<SavedManifestDto>> Manifests(CancellationToken ct)
     {
@@ -332,6 +354,12 @@ public sealed class OrderWorkspace(NpgsqlConnectionFactory factory, ITenantConte
         // Accepting only some routes leaves the other orders Ready to Route; finishing releases the plan's lock.
         var assignments=Assignments(result,draft.OrderIds).Where(a=>vehicles is not { Length: > 0 } || vehicles.Contains(a.Route.Vehicle,StringComparer.Ordinal)).ToList();
         if(assignments.Count==0) throw new FormatException("Select at least one route to create manifests.");
+        // Nova rechecks Hot inside Export after recovering any already-committed receipt.
+        if(RoutingInput.Text(RoutingInput.Parse(draft.RequestJson)["reporting"]?["firebirdSource"]) is null)
+        {
+            var currentHot=await new OrderRoutingFlagsStore(factory,tenant).Apply(draft.RequestJson,draft.RequestJson,draft.SourceId,db,tx,ct);
+            OrderHot.RequireScheduled(currentHot,assignments.Select(a=>a.Route));
+        }
         ManifestReplanning.ValidateResult(draft.RequestJson,assignments.Select(a=>a.Route));
         var includedManifests=ManifestReplanning.Included(draft.RequestJson);
         var priorOrders=includedManifests.SelectMany(m=>m.OrderIds).ToHashSet(StringComparer.Ordinal);
@@ -345,6 +373,13 @@ public sealed class OrderWorkspace(NpgsqlConnectionFactory factory, ITenantConte
         if(acceptedRequest is not null)
         {
             var exportRoot=RoutingInput.Parse(exportRequest);var accepted=RoutingInput.Parse(acceptedRequest);
+            foreach(var order in RoutingInput.Orders(exportRoot))
+            {
+                var orderId=RoutingInput.Text(order["id"])!;
+                foreach(var key in new[]{"appointment","appointmentDetail"})
+                    RoutingInput.ReportOrder(exportRoot,orderId)![key]=RoutingInput.ReportOrder(accepted,orderId)?[key]?.DeepClone();
+                RoutingInput.ReportOrder(exportRoot,orderId)![DockHoursPlanning.SnapshotKey]=RoutingInput.ReportOrder(accepted,orderId)?[DockHoursPlanning.SnapshotKey]?.DeepClone();
+            }
             exportRoot["reporting"]!["drivers"]=accepted["reporting"]?["drivers"]?.DeepClone();
             exportRoot["reporting"]!["driverCostBasis"]=accepted["reporting"]?["driverCostBasis"]?.DeepClone();
             exportRoot["reporting"]!["driverCostPerHour"]=accepted["reporting"]?["driverCostPerHour"]?.DeepClone();
@@ -358,7 +393,12 @@ public sealed class OrderWorkspace(NpgsqlConnectionFactory factory, ITenantConte
         }
         Dictionary<string,long>? external = null;
         if(firebird is ILocalPlanningDataSource localPlanning)
+        {
+            var currentFlags=await new OrderRoutingFlagsStore(factory,tenant).Apply(exportRequest,draft.RequestJson,draft.SourceId,db,tx,ct);
+            OrderAppointment.RequireRoutable(currentFlags,assignments.Select(a=>a.Route));
+            await new DockHoursStore(factory,tenant).ValidateCommit(draft.RequestJson,exportRequest,assignments.Select(a=>a.Route).ToArray(),firebird.DockHoursSourceKey,db,tx,ct);
             await localPlanning.ValidateCommit(exportRequest,assignments.Select(a=>a.Route).ToArray(),db,tx,ct);
+        }
         if (RoutingInput.Text(RoutingInput.Parse(draft.RequestJson)["reporting"]?["firebirdSource"]) is not null)
             external = await (firebird ?? throw new FormatException("The Firebird connection is unavailable; no manifests were created.")).Export(
                 draftId, session, exportRequest, assignments.Select(a => a.Route).ToArray(), ct);

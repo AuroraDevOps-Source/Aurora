@@ -32,7 +32,7 @@ RenderFragment recordContent = @<text>
         }
         @if(_busy){<p role="status">Loading records…</p>}
         <div class="manifest-table-wrap"><table class="manifest-table"><thead><tr>@if(Kind=="orders"){<th><input type="checkbox" aria-label="Select available orders on this page" checked="@AllPageSelected" disabled="@(_busy || !PageAvailable.Any())" @onchange="SelectPage" /></th>}<th class="data-issue-column" aria-label="Data requirements"></th><th>@(Kind=="fleet"?"Unit":"PRO / Order")</th><th>@(Kind=="fleet"?"Equipment type":"Customer / location")</th>@if(Kind=="fleet"){<th>Make and Model</th>}<th>Terminal</th><th>Status</th>@if(Kind=="orders"){<th>Manifest Number</th><th>Routing</th>}</tr></thead>
-        <tbody>@foreach(var row in _rows){<EditGridRow Disabled="@(_busy)" OnEdit="()=>Open(row.Id)">@if(Kind=="orders"){<td @ondblclick:stopPropagation="true" @onkeydown:stopPropagation="true"><input @key="(row.Id, _selectionVersion)" type="checkbox" aria-label="@($"Select order {row.Number}")" title="@SelectionHint(row)" checked="@_selectedOrders.Contains(row.Id)" disabled="@(_busy || !CanSelect(row))" @onclick="e=>SelectOrder(row,e)" /></td>}<td class="data-issue-column"><DataIssueIndicator @key="row.Id" RecordName="@row.Number" Issues="@(Kind=="orders"?OrderIssues(row):row.Issues)" /></td><td><strong>@row.Number</strong></td><td>@row.Description</td>@if(Kind=="fleet"){<td>@(string.IsNullOrWhiteSpace(row.Make) && string.IsNullOrWhiteSpace(row.Model) ? "—" : string.Join(" ", new[]{row.Make,row.Model}.Where(v=>!string.IsNullOrWhiteSpace(v))))</td>}<td>@row.Terminal</td><td>@row.Status</td>@if(Kind=="orders"){<td @onclick:stopPropagation="true" @ondblclick:stopPropagation="true" @onkeydown:stopPropagation="true">@if(row.ManifestNumbers.Length==0){<span>—</span>}else{@foreach(var manifest in row.ManifestNumbers){<a class="order-manifest-link" href="@($"/aurora/manifests?edit={manifest}")">@manifest</a>}}</td><td>@(row.WorkType=="Pickup"?"Pickup → terminal":row.ReceivingTerminal is {} receiving ? $"Line haul → {receiving}" : "Consignee")</td>}</EditGridRow>}</tbody></table></div>
+        <tbody>@foreach(var row in _rows){<EditGridRow Class="@(row.Hot ? "hot-order" : null)" Disabled="@(_busy)" OnEdit="()=>Open(row.Id)">@if(Kind=="orders"){<td @ondblclick:stopPropagation="true" @onkeydown:stopPropagation="true"><input @key="(row.Id, _selectionVersion)" type="checkbox" aria-label="@($"Select order {row.Number}")" title="@SelectionHint(row)" checked="@_selectedOrders.Contains(row.Id)" disabled="@(_busy || !CanSelect(row))" @onclick="e=>SelectOrder(row,e)" /></td>}<td class="data-issue-column"><DataIssueIndicator @key="row.Id" RecordName="@row.Number" Issues="@(Kind=="orders"?OrderIssues(row):row.Issues)" /></td><td><strong>@row.Number</strong>@if(row.Hot){<span class="hot-badge">Hot</span>}</td><td>@row.Description</td>@if(Kind=="fleet"){<td>@(string.IsNullOrWhiteSpace(row.Make) && string.IsNullOrWhiteSpace(row.Model) ? "—" : string.Join(" ", new[]{row.Make,row.Model}.Where(v=>!string.IsNullOrWhiteSpace(v))))</td>}<td>@row.Terminal</td><td>@row.Status@if(row.Hold){<span class="status-badge">Hold</span>}@if(row.AppointmentRequired){<span class="appointment-required-badge">@(OrderAppointment.Missing(row)?"Awaiting appointment":"Appointment required")</span>}</td>@if(Kind=="orders"){<td @onclick:stopPropagation="true" @ondblclick:stopPropagation="true" @onkeydown:stopPropagation="true">@if(row.ManifestNumbers.Length==0){<span>—</span>}else{@foreach(var manifest in row.ManifestNumbers){<a class="order-manifest-link" href="@($"/aurora/manifests?edit={manifest}")">@manifest</a>}}</td><td>@(row.WorkType=="Pickup"?"Pickup → terminal":row.ReceivingTerminal is {} receiving ? $"Line haul → {receiving}" : "Consignee")</td>}</EditGridRow>}</tbody></table></div>
         @if(!_busy && _rows.Length==0 && _error is null){<p>No records match your search.</p>}
         <div class="tms-selection"><span>Page @(_page+1) · @_rows.Length records</span><button class="outline-button" disabled="@(_busy || _page==0)" @onclick="Previous">Previous</button><button class="outline-button" disabled="@(_busy || !_hasMore)" @onclick="Next">Next</button></div>
     </section>
@@ -44,6 +44,15 @@ else if (_record is not null)
             @if (!_new && Kind=="fleet") { <DeleteRecordButton @key="_record.Id" RecordType="truck" ButtonText="Delete" Name="@_record.Parts[0].Fields[0].Value" Disabled="@_busy" OnDelete="Delete" /> }
             <button class="outline-button" disabled="@_busy" @onclick="CancelEdit">Cancel</button><button class="primary-button" disabled="@_busy" @onclick="Save">@(_busy?"Saving…":"Save")</button>
         </div>
+        @if(Kind=="orders")
+        {
+            <label class="line-haul-toggle"><input type="checkbox" @bind="_hold" disabled="@(_busy || !_routingLoaded)" /><span>Hold</span></label>
+            <label class="line-haul-toggle"><input type="checkbox" @bind="_hot" disabled="@(_busy || !_routingLoaded)" /><span>Hot</span></label>
+            <label class="line-haul-toggle"><input type="checkbox" @bind="_appointmentRequired" disabled="@(_busy || !_routingLoaded)" /><span>Appointment Required</span></label>
+            <p class="record-hint">Orders without a confirmed appointment stay off routes, including Hot orders.</p>
+            <p class="record-hint">Hot orders must ship in the selected plan. Hold still blocks routing.</p>
+            <p class="record-hint">Held orders cannot be optimized or routed. Clear Hold to make the order available again.</p>
+        }
         <div class="record-groups @(Kind=="fleet"?"fleet-groups":null)">
         @foreach(var part in _record.Parts)
         {
@@ -107,6 +116,7 @@ else if (_record is not null)
             }
             @if(Kind=="orders" && part.Title.StartsWith("Consignee") && group.Title.EndsWith(" · Address"))
             {
+                <DockHoursLookup Code="@(_values[part.Key].GetValueOrDefault("OPS_ACCTID")??"")" Address="@DockAddressFor(part.Key)" NotApplied="@_lineHaul" />
                 <div class="order-routing-fields">
                 <label class="line-haul-toggle"><input type="checkbox" @bind="_lineHaul" /><span>Line Haul</span></label>
                 @if(_lineHaul)
@@ -296,12 +306,12 @@ else { @recordContent }
             _equipmentProfile=profile.Profile;_equipmentProfileRevision=profile.Revision;
         }
         var receiving=_lineHaul?_receivingTerminal:null;
-        if(Kind=="orders" && receiving!=_orderRouting.ReceivingTerminal)
+        if(Kind=="orders" && (receiving!=_orderRouting.ReceivingTerminal || _hold!=_orderRouting.Hold || _hot!=_orderRouting.Hot || _appointmentRequired!=_orderRouting.AppointmentRequired))
         {
-            using var routing=await Http.PutAsJsonAsync($"api/v1/aurora/firebird/orders/{saved.Id}/routing",new NovaOrderRoutingEdit(receiving,_orderRouting.Revision,saved.Revision));
+            using var routing=await Http.PutAsJsonAsync($"api/v1/aurora/firebird/orders/{saved.Id}/routing",new NovaOrderRoutingEdit(receiving,_orderRouting.Revision,saved.Revision){Hold=_hold,Hot=_hot,AppointmentRequired=_appointmentRequired});
             if(!routing.IsSuccessStatusCode)
             {
-                try{await Check(routing);}catch(Exception ex){throw new FormatException("Order details were saved, but Line Haul settings were not: "+ex.Message);}
+                try{await Check(routing);}catch(Exception ex){throw new FormatException("Order details were saved, but routing settings (including Hold, Hot, and Appointment Required) were not: "+ex.Message);}
             }
             _orderRouting=(await routing.Content.ReadFromJsonAsync<NovaOrderRouting>())!;
         }

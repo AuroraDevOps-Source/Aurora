@@ -1,0 +1,10 @@
+Verified original backups, rollback images, existing migrations, preserved mounts and inactive document conversions.
+ Container aurora-auth-web Recreate 
+ Container aurora-auth-api Recreate 
+ Container aurora-auth-web Recreated 
+ Container aurora-auth-api Recreated 
+ Container aurora-auth-web Starting 
+ Container aurora-auth-api Starting 
+ Container aurora-auth-web Started 
+ Container aurora-auth-api Started 
+DEPLOYED {"release": "20261209-optimization-requirements-1", "archiveSha256": "7bd04c71d5c099d6988d51356c0cde49de4235e449a9244b1fb087b550f2f8c7", "migrations": ["Aurora.Migrations.Scripts.0081_customer_dock_hours.sql", "Aurora.Migrations.Scripts.0082_order_routing_hot.sql", "Aurora.Migrations.Scripts.0083_order_appointment_required.sql"], "verifiedArtifactCount": 13, "backup": "/opt/aurora-auth/backups/20261209-optimization-requirements-1", "images": {"api": "sha256:dc6f8c7906b147911b4f7551e5a008586a487b6305abf08be2268c20d7b14fee", "web": "sha256:e0c915c4067f9f8c477f22847b5d2cde2e6f634bfff9fce6c5cc176f72fc19e7"}, "protectedContainers": {"aurora-auth-db": "3ea88a1d1c8a119faa847613b30c7e2c0717b368a2c9a1dfbb5d5b9cb2f8e84f", "fo-staging-api": "fd4b9b9f6f47cdf84662a09a5c4e202a27ae91117c9c4d1e62ac169c200255e9", "fo-staging-daemon": "81b9d311704d0f4959b8461f5e040bc7cb51035fdcf7e749870ae4bd01dd3c49", "fo-staging-dashboard": "027c2a841cc73b6a3686c2a4133037bf339061c003764aa66160b285bdab4964"}}

@@ -1,0 +1,15 @@
+<main style="padding:24px">
+    <h1>Order editor preview</h1>
+    <button class="primary-button" @onclick='() => _order = "TEST_NORTH"'>Open local order</button>
+    <button class="outline-button" @onclick='() => _order = "MISSING"'>Open missing order</button>
+    @if (_closed) { <p role="status">Returned to preview.</p> }
+    @if (_order is {} order)
+    {
+        <Aurora.Client.Pages.Orders.TmsOrders EditPro="@order" EditorOnly="true" OnClose="Close" @key="order" />
+    }
+</main>
+@code {
+    string? _order;
+    bool _closed;
+    void Close() { _order = null; _closed = true; }
+}

@@ -1,0 +1,5 @@
+Deployment and runtime configuration match the original backup exactly.
+{"service": "api", "image": "aurora-auth-api:rollback-20261209-optimization-requirements-1", "running": true, "mounts": [{"Type": "bind", "Source": "/opt/aurora-auth/private/certificates", "Destination": "/certificates", "Mode": "ro", "RW": false, "Propagation": "rprivate"}, {"Type": "volume", "Name": "aurora-auth_dataprotection", "Source": "/var/lib/docker/volumes/aurora-auth_dataprotection/_data", "Destination": "/keys", "Driver": "local", "Mode": "rw", "RW": true, "Propagation": ""}], "configuredVolumes": [{"type": "bind", "source": "/opt/aurora-auth/private/certificates", "target": "/certificates", "read_only": true, "bind": {}}, {"type": "volume", "source": "dataprotection", "target": "/keys", "volume": {}}]}
+{"service": "web", "image": "aurora-auth-web:rollback-20261209-optimization-requirements-1", "running": true, "mounts": [], "configuredVolumes": []}
+All configured persistent mounts map to their original storage with expected permissions.
+Restored application readiness: 200

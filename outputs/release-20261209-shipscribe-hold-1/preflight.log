@@ -1,0 +1,12 @@
+{"service": "aurora-auth-api", "id": "b77c6cfffea538be0ffe70afc1202b4fc50fe5fa06fba715debd688e2e5b1949", "image": "aurora-auth-api:20261204-waylanders-addresses-2", "running": true}
+{"service": "aurora-auth-web", "id": "913c295fb9a660741e6825f7e09f2bfe186f3fafc5eea0c54a8e1e5fb495dd23", "image": "aurora-auth-web:20261204-waylanders-article-1", "running": true}
+{"service": "aurora-auth-db", "id": "3ea88a1d1c8a119faa847613b30c7e2c0717b368a2c9a1dfbb5d5b9cb2f8e84f", "image": "postgres:16", "running": true}
+{"service": "fo-staging-api", "id": "fd4b9b9f6f47cdf84662a09a5c4e202a27ae91117c9c4d1e62ac169c200255e9", "image": "ghcr.io/auroradevops-source/freightops-api:sha-157e69844d4e1927f67d0ef9d7a9f4b2fb47123a", "running": true}
+{"service": "fo-staging-daemon", "id": "81b9d311704d0f4959b8461f5e040bc7cb51035fdcf7e749870ae4bd01dd3c49", "image": "ghcr.io/auroradevops-source/freightops-daemon:sha-157e69844d4e1927f67d0ef9d7a9f4b2fb47123a", "running": true}
+{"service": "fo-staging-dashboard", "id": "027c2a841cc73b6a3686c2a4133037bf339061c003764aa66160b285bdab4964", "image": "ghcr.io/auroradevops-source/freightops-nginx:sha-4a7c4ac8d81babc8f61f0a1191a246b559c02668", "running": true}
+Recent migrations: Aurora.Migrations.Scripts.0007_seed_dev_tenant_and_routes.sql, Aurora.Migrations.Scripts.0070_power_user_management.sql, Aurora.Migrations.Scripts.0071_aurora_user_navigation.sql, Aurora.Migrations.Scripts.0073_company_equipment_types.sql, Aurora.Migrations.Scripts.0074_equipment_type_deletion.sql, Aurora.Migrations.Scripts.0075_manifest_planning_route_identity.sql, Aurora.Migrations.Scripts.0076_tenant_navigation_for_all_users.sql, Aurora.Migrations.Scripts.0077_freightops_document_import.sql, Aurora.Migrations.Scripts.0078_tenant_application_tabs.sql, Aurora.Migrations.Scripts.0079_waylanders_article_accounts.sql
+Active document conversions: 0
+Hold columns present: 0
+health/ready 200 
+BUILD_RELEASE.txt 200 20261204-waylanders-article-1
+

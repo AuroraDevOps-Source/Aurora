@@ -128,6 +128,7 @@ public sealed partial class FirebirdRoutingSource
         {
             Make=r.Make, Model=r.Model,
             WorkType=r.WorkType,
+            Hold=routing.GetValueOrDefault(r.Id)?.Hold??false,Hot=routing.GetValueOrDefault(r.Id)?.Hot??false,AppointmentRequired=routing.GetValueOrDefault(r.Id)?.AppointmentRequired??false,
             StatusCode=r.StatusCode,
             AppointmentFrom=r.AppointmentFrom, AppointmentTo=r.AppointmentTo, TimeZone=Options.TimeZoneId,
             Latitude=r.Latitude, Longitude=r.Longitude,

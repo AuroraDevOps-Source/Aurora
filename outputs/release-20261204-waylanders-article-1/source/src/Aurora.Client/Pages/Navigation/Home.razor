@@ -1,0 +1,16 @@
+@page "/"
+@attribute [Authorize]
+@inject NavigationManager Navigation
+
+@if (Destination is null)
+{
+    <p class="pa-4" role="status">No applications are enabled in this company’s menu settings.</p>
+}
+
+@code {
+    [Parameter] public string? Destination { get; set; }
+    protected override void OnParametersSet()
+    {
+        if (Destination is not null) Navigation.NavigateTo(Destination, replace: true);
+    }
+}

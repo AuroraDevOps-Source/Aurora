@@ -1,0 +1,310 @@
+PASS: Delivery on Hold cannot enter an optimization snapshot
+PASS: Clearing Hold restores Delivery to planning
+PASS: Pickup on Hold cannot enter an optimization snapshot
+PASS: Clearing Hold restores Pickup to planning
+PASS: displayed fallback order ID is searchable
+PASS: fallback order search accepts case, spaces and omitted hyphen
+PASS: ordinary text and invalid aliases do not become native IDs
+PASS: native readiness flags a missing or rejected map location
+PASS: verified single-stop order passes basic readiness
+PASS: multi-stop order stays held for review
+PASS: original JSON is untouched
+PASS: three confirmed appointments get isolated locations
+PASS: task points at appointment slot
+PASS: appointment start reaches canonical PTV input
+PASS: preparation is idempotent
+PASS: display metadata is removed before PTV
+PASS: confirmed status is reported
+PASS: unconfirmed appointment does not constrain routing
+PASS: unconfirmed appointment remains visible
+PASS: existing files without appointments remain unchanged
+PASS: existing finish deadline is preserved
+PASS: existing slot properties are preserved
+PASS: conflicting opening hours fail before spending a PTV call
+PASS: ambiguous timezone is rejected
+PASS: reversed appointment is rejected
+PASS: CSV merges by exact PRO
+PASS: CSV updates appointment bounds
+PASS: CSV preserves existing shipment metadata
+PASS: template round-trips all appointment rows
+PASS: duplicate CSV PRO is rejected atomically
+PASS: unknown CSV PRO is rejected
+PASS: invalid confirmation is rejected
+PASS: broken CSV quoting is rejected
+PASS: spreadsheet formula labels are escaped
+PASS: negative coordinates stay numeric while expressions remain escaped
+PASS: FreightOps PascalCase fields and array sidecars are supported
+PASS: route departure and return are exposed
+PASS: manifest joins appointments and stop schedule
+PASS: unscheduled orders retain appointment context
+PASS: per-manifest cost is provider cost, not a stop allocation
+PASS: UTC route times use the vehicle's explicit offset
+PASS: stop schedules use the vehicle offset without changing instants
+PASS: map schedule matches the manifest timezone
+PASS: location reporting fields follow isolated appointment locations
+PASS: array location metadata follows isolated locations
+PASS: preassigned route constraints cannot be silently changed by appointment import
+PASS: saved profile reaches PTV and overrides client edits: USA_1_PICKUP
+PASS: profile preserves capacity and costs
+PASS: saved profile reaches PTV and overrides client edits: USA_5_DELIVERY
+PASS: profile preserves capacity and costs
+PASS: saved profile reaches PTV and overrides client edits: USA_8_SEMITRAILER_5AXLE
+PASS: profile preserves capacity and costs
+PASS: unsupported profile rejected
+53 routing checks passed.
+PASS: workspace draft counts reflect the imported file
+PASS: preview contains actual deliveries and one deduplicated depot
+PASS: input preview includes shipment names and appointments
+PASS: draft distinguishes informational appointments from constraints
+PASS: orders with missing coordinates stay in the plan but are flagged in preview
+PASS: invalid coordinates are not drawn on the preview map
+PASS: invalid replacement cannot mutate the existing immutable draft
+60 total routing and workspace checks passed.
+PASS: equipment supports overnight shifts without changing the date or offset
+PASS: equipment capacities reach PTV load dimensions
+PASS: equipment categories and operating rates reach the request
+PASS: missing catalog rates are not invented
+PASS: explicit zero distance rate accepted
+PASS: blank rates produce two warnings
+PASS: zero rates produce no warning
+PASS: blank rates cannot be submitted
+PASS: blank rates excluded and zero rates eligible
+PASS: miles converted to kilometers without changing hourly costs
+PASS: reversed fleet schedule is rejected
+PASS: power-only tractors cannot become unlimited cargo vehicles
+PASS: negative catalog capacity is rejected
+PASS: appointment editor changes the selected PRO
+PASS: service minutes become seconds
+PASS: appointment edit retains metadata and other orders
+PASS: clear appointment leaves the original input untouched
+PASS: unknown appointment PRO cannot mutate the plan
+PASS: negative service time is rejected
+79 total routing, equipment and planner checks passed.
+PASS: explicit native-window replacement permits a newly chosen appointment
+PASS: native-window replacement leaves the original shared location untouched
+PASS: spreadsheet sample covers 14 types and 279 units
+PASS: sample unit IDs are unique and reference known types
+83 final checks passed.
+PASS: quick budget does not overwrite saved full budget
+PASS: pickup and delivery order is retained in a flat input route
+PASS: quick update maps old appointment slots onto newly prepared constraints
+PASS: old timings and result-only fields do not leak into input routes
+PASS: PTV must reconstruct against current constraints
+PASS: new service duration and previously unscheduled orders remain in quick input
+PASS: changed appointment is enforced before routes are added
+PASS: removed vehicles are not seeded
+PASS: removed orders drop both pickup and delivery tasks
+PASS: removed depot drops the whole seeded order for reassignment
+PASS: changed shift date replaces previous route date
+PASS: failed results cannot seed another run
+PASS: explicit preassigned routes are not silently replaced
+PASS: duplicate vehicle seeds are rejected before PTV
+97 checks including quick updates passed.
+PASS: full and quick requests remove reporting metadata before HTTP submission
+PASS: full optimization retains configured budget and fresh input
+PASS: quick service submits reusable routes with the short budget
+PASS: quick results retain status and identify the seeded run
+PASS: Nova launcher opens and highlights its own workspace
+PASS: login resumes the original product authorization request
+PASS: login refuses unsafe return path https://untrusted.example/connect/authorize
+PASS: login refuses unsafe return path //untrusted.example
+PASS: login refuses unsafe return path /\untrusted.example
+PASS: login refuses unsafe return path /login
+PASS: login refuses unsafe return path /connect/authorize/../login
+108 checks including HTTP request flow passed.
+PASS: customer grouping joins multiple PROs but separates same-name destinations
+PASS: customer appointment updates every selected order at the destination
+PASS: customer appointment leaves other destinations unchanged
+PASS: delete removes the customer appointment from every linked order
+PASS: customer edits leave original inputs unchanged
+PASS: customer identity survives isolated location copies
+PASS: invalid customer window is rejected
+PASS: ship date and time window apply to every truck in its own offset
+PASS: ship-day schedule preserves availability and truck costs
+PASS: time window ending before departure returns the next day
+PASS: equal departure and return rejected
+PASS: malformed truck time rejected
+120 checks including customer appointments and overall schedules passed.
+PASS: service area matches prefixes and ranges
+PASS: malformed service area range rejected
+PASS: explicit line haul sends all selected orders to receiving terminal
+PASS: line haul vehicles end at receiving terminal
+PASS: final delivery appointments do not constrain terminal transfer
+PASS: terminal transfer produces valid optimizer input
+PASS: line haul rejects same terminal
+PASS: line haul rejects missing destination coordinates
+PASS: Nova consignee delivery ignores hidden delivery-terminal metadata
+PASS: stale hidden Nova destination does not block customer delivery
+PASS: matching terminal address does not automatically enable line haul
+PASS: explicit receiving terminal enables line haul
+PASS: line haul cannot target starting terminal
+PASS: missing explicit receiving terminal blocks planning
+PASS: unchecking line haul restores consignee delivery
+PASS: hidden destination remains in local plan
+PASS: only explicitly checked line haul enters receiving-terminal plan
+PASS: line haul grouping preserves selected starting source
+PASS: same ZIP and street with different house number remains consignee delivery
+PASS: Nova customer address is not redirected by another terminal service area
+PASS: local consignee is general routing
+PASS: local consolidation job is its own batch
+PASS: other service area in the region is line haul to that node
+PASS: without a lane rule out-of-region freight goes directly to its destination
+PASS: freight outside every service area stays in general routing
+PASS: deliver-to node inside the service area routes to the node
+PASS: explicit destination goes direct without a lane rule
+PASS: explicit terminal transfer is line haul even inside origin service area
+PASS: automatic plans separate local freight and each receiving terminal
+PASS: automatic transfer groups preserve schedule and line-haul type
+PASS: automatic plans reject duplicate orders
+PASS: automatic plans reject missing orders
+PASS: ambiguous receiving terminal is not silently chosen
+PASS: missing explicit destination is not silently treated as local
+PASS: terminal transfer stays line haul regardless of consolidation terminal flag
+PASS: received freight leaves consolidation for its next terminal without looping
+PASS: at final terminal freight becomes local delivery
+PASS: direct transfer into marked terminal stays line haul
+PASS: same destination can go direct from a different origin
+PASS: same origin uses different paths for different destinations
+PASS: ZIP-derived destination uses the origin-specific lane
+PASS: retired global via setting no longer overrides origin rules
+PASS: two origins can use different intermediate terminals for one destination
+PASS: multi-terminal cycle for a destination is rejected
+PASS: duplicate origin-destination rules are rejected
+PASS: rule cannot transfer freight back to its current terminal
+PASS: missing intermediate terminal is rejected
+PASS: terminal setting does not create a consolidation manifest
+PASS: reoptimization restores saved transfer type
+PASS: redirected order is delivered to the node location
+PASS: other orders keep their consignee location
+PASS: node without coordinates cannot receive orders
+PASS: hub without a service area rejected
+PASS: unfiltered plans are named for their one batch, else mixed
+PASS: redirected order's unused consignee location is removed
+PASS: regional plan keeps average traffic
+PASS: plan spanning more than 650 km uses constant traffic
+177 checks including transportation network batches passed.
+PASS: excluded order cannot return through previous route seeds
+PASS: exclusion keeps original orders available for undo and session restore
+PASS: re-optimization retains the selected calculation budget
+PASS: automatic assignment restores excluded order
+PASS: pin produces a hard truck constraint in full and seeded runs
+PASS: old truck assignment is not seeded after moving an order
+PASS: new truck is offered during re-optimization
+PASS: pinned order retains its appointment constraint
+PASS: pin produces a hard truck constraint in full and seeded runs
+PASS: old truck assignment is not seeded after moving an order
+PASS: new truck is offered during re-optimization
+PASS: pinned order retains its appointment constraint
+PASS: disabled pinned truck is rejected instead of silently ignoring the pin
+PASS: all-excluded plan has an actionable validation error
+PASS: unknown order decision rejected
+PASS: unknown pinned truck rejected
+193 final checks passed including explicit re-optimization decisions.
+PASS: automatic selection uses exact least miles, not lowest cost or latest result
+PASS: candidate order does not change automatic selection
+PASS: equal-distance selection is deterministic for reconnects
+PASS: invalid distances cannot win automatic selection
+PASS: no candidates returns no selection
+198 checks passed including automatic least-mile selection.
+PASS: removing a routed order moves it to Left off with a planner label
+PASS: removed order details survive re-optimization and session restoration
+PASS: included-again order remains visible while waiting for a new route
+PASS: routed order does not appear twice in Left off after undo
+202 routing checks passed including Left off actions.
+PASS: manual truck receives one day of overtime allowance
+PASS: overtime relaxes shift duration but preserves driving limit
+PASS: overtime preserves truck capacity
+PASS: other trucks retain their original shifts
+PASS: overtime preserves confirmed appointments
+PASS: original truck shift retained for reporting
+PASS: manual truck receives one day of overtime allowance
+PASS: overtime relaxes shift duration but preserves driving limit
+PASS: overtime preserves truck capacity
+PASS: other trucks retain their original shifts
+PASS: overtime preserves confirmed appointments
+PASS: original truck shift retained for reporting
+PASS: multiple pins do not stack overtime allowance
+PASS: removing final manual assignment restores normal limits
+PASS: route reports 42 minutes over original shift
+PASS: route within shift has no warning
+PASS: late return reports overtime even when route duration is below budget
+PASS: manifest retains original nine-hour budget after relaxing the solver shift
+220 routing checks passed including manual assignment overtime.
+PASS: unselected left-off order is held out when another order is manually added
+PASS: existing manifest orders remain eligible without adding new truck pins
+PASS: full and seeded runs contain existing stops plus only the selected addition
+PASS: full and seeded runs contain existing stops plus only the selected addition
+PASS: held orders remain in original request for recovery and later additions
+PASS: repeated manual edits preserve the same held orders
+PASS: held orders remain visible with a useful reason and map coordinates after optimization
+PASS: planner can explicitly add a previously held order on the next run
+PASS: ordinary optimization without manual assignments still considers all orders
+PASS: explicit removals remain excluded alongside unselected left-off orders
+PASS: mixed input includes pickups and deliveries
+PASS: pickup appointment reaches its pickup task
+PASS: planner includes pickup in order count
+PASS: pickup service time edits loading task
+PASS: excluding a pickup preserves deliveries
+PASS: delivery frees capacity for later pickup
+PASS: pickup before delivery counts combined onboard load
+PASS: pickup-only route accumulates freight
+PASS: quick update retains pickup order type
+PASS: pickup-only planning accepts appointment inputs
+PASS: quick update retains customer pickup as customer task
+PASS: quick update unloads pickup freight at depot
+PASS: route report labels pickup and omits depot unload duplicate
+PASS: appointment lookup distinguishes pickup customers
+PASS: pickup route returning to depot accepted
+PASS: pickup route ending at customer rejected
+PASS: pickup and delivery snapshots have separate identities
+PASS: customer estimates preserve actual cubes and require a piece count
+PASS: consolidation requires both equipment capacities
+PASS: either capacity can stop consolidation filling
+PASS: same destination groups compatible stops but preserves conflicting visit restrictions
+PASS: grouping preserves individual orders and enforces requested aggregation
+PASS: customer location grouping is idempotent
+PASS: multi-day trips extend the horizon and set driving and rest limits
+PASS: oversized planning horizon rejected
+PASS: note edits preserve trip reservation and consolidation metadata
+PASS: equipment defaults preserve supplied precision, explicit cube and exterior length
+PASS: equipment profile keeps blank empty weight distinct from payload and per-mile costs
+PASS: native dimension precision does not mutate stored equipment defaults
+PASS: saved Aurora equipment dimensions reopen exactly
+PASS: external Nova dimension edits are not hidden by old profile defaults
+PASS: per-vehicle overrides do not alter the reusable profile
+PASS: legacy reference types retain their routing profile
+PASS: explicit PTV selection overrides description-based defaults
+PASS: PTV selection survives persistence and per-unit capacity edits
+PASS: unsupported PTV profiles are rejected
+PASS: fractional axle counts are rejected before saving
+PASS: route identifiers satisfy PTV's pattern for spaces, punctuation and Unicode type names
+PASS: different type codes cannot collapse into the same route identifier
+PASS: as-needed fleet offers a route slot per order and type without physical equipment
+PASS: route slots retain the equipment type snapshot
+PASS: as-needed fleet stays within provider request limit
+PASS: provider exhaustion is distinguished from actual equipment availability
+PASS: server rebuilds capacities from saved types after browser edits
+PASS: changed equipment type requires replanning
+PASS: physical unit cannot be injected into a type plan
+PASS: an equipment type must be selected
+PASS: dispatch accepts a matching physical unit
+PASS: dispatch rejects lower-capacity units
+PASS: dispatch rejects a different routing profile
+PASS: dispatch rejects the wrong equipment type
+PASS: manifest notes preserve hidden type requirements, export receipt and trip metadata
+PASS: export retries preserve equipment type metadata
+PASS: dispatcher cannot replace equipment requirements through notes
+PASS: legacy manifest notes remain compatible
+PASS: Nova VIA selects next terminal
+PASS: Nova routing is evaluated again at the next leg
+PASS: arrival enables final delivery or consolidation
+PASS: blank VIA routes direct
+PASS: terminal codes are normalized
+PASS: missing service terminal preserves local legacy orders
+PASS: cyclic VIA routing is rejected
+PASS: ambiguous Nova lanes require review
+PASS: delivery manifests retain planning date restriction
+PASS: linehaul keeps existing manifest across planning dates
+PASS: client cannot bypass delivery dates by claiming linehaul
+PASS: consolidation metadata retains Bill To separately from consignee
+297 routing checks passed including scoped manual additions and equipment profiles.

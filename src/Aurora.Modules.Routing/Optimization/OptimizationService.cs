@@ -26,6 +26,8 @@ public sealed class OptimizationService(IOptions<PtvSettings> settings)
         if (previousResult is not null) requestJson = QuickUpdate.Prepare(requestJson, previousResult);
         var ptvRequestJson = ManifestReportExtractor.RemoveReportingSidecar(requestJson);
 
+        if(PlanningEligibility.AllBlocked(requestJson))return Describe(fileName,requestJson,DockHoursResult.EmptyRun(),["No orders meet the appointment and dock-hour requirements. No optimization was submitted."]);
+
         var log = new List<string>();
         if (previousResult is not null)
             log.Add($"Quick update: {RoutingInput.Items(RoutingInput.Parse(requestJson)["routes"]).Count()} previous routes seeded; {QuickUpdate.CalculationSeconds}s calculation budget.");
@@ -52,9 +54,10 @@ public sealed class OptimizationService(IOptions<PtvSettings> settings)
 
         try
         {
-            var parsed = RunSummary.Parse(run.Response.Body, ptvRequestJson, 1, $"PTV · {fileName}");
-            var detail = RouteDetailExtractor.ExtractPtv(run.Response.Body, requestJson);
-            var manifest = ManifestReportExtractor.ExtractPtv(run.Response.Body, requestJson);
+            var displayResponse=DockHoursResult.IncludeBlocked(run.Response.Body,requestJson);
+            var parsed = RunSummary.Parse(displayResponse, requestJson, 1, $"PTV · {fileName}");
+            var detail = RouteDetailExtractor.ExtractPtv(displayResponse, requestJson);
+            var manifest = ManifestReportExtractor.ExtractPtv(displayResponse, requestJson);
             optimizedAt = manifest.OptimizedAt;
             terminal = manifest.Terminal;
 

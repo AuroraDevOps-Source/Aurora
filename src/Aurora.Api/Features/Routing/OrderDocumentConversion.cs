@@ -50,6 +50,7 @@ public sealed class OrderDocumentConversion(ITenantContext tenant, IConfiguratio
         var timer=System.Diagnostics.Stopwatch.StartNew();
         string route="Crown";
         List<OrderDocumentDraft>? drafts = null;
+        List<DocumentFormRule> formRules=[];
         if (extension == ".xlsx")
         {
             try
@@ -95,7 +96,7 @@ public sealed class OrderDocumentConversion(ITenantContext tenant, IConfiguratio
                 if (saved is null || (previewGlobal is not null && (!preview || !saved.CanEditGlobal))) return Results.Forbid();
                 var global = DocumentExtractionPrompt.ValidateInstructions(previewGlobal ?? saved.Global, TenantSettingsDto.MaxGlobalInstructionsLength);
                 var company = DocumentExtractionPrompt.ValidateInstructions(previewInstructions ?? saved.Company);
-                var formRules=previewRules ?? JsonSerializer.Deserialize<List<DocumentFormRule>>(saved.FormRules) ?? [];
+                formRules=previewRules ?? JsonSerializer.Deserialize<List<DocumentFormRule>>(saved.FormRules) ?? [];
                 if (formRules.Count==0 && !preview && extension==".pdf" && !settings.GetValue<bool>("RequirePrintedLykesTag") && AtlasDeliveryTickets.Supports(company, global))
                 {
                     await using var pdf = file.OpenReadStream();
@@ -126,6 +127,7 @@ public sealed class OrderDocumentConversion(ITenantContext tenant, IConfiguratio
                                 if(packet.Count>0) ApplyPacketMapping(draft,packet.Single(m=>m.FirstPage==draft.SourcePages[0]));
                             }
                             if (!preview) await mappings.Apply(rows,strictTags,ct);
+                            foreach(var draft in rows.Where(d=>d.ExtractionError is null))ArticleDocumentAccounts.Configure(draft,formRules);
                             return rows;
                         }
 
@@ -183,6 +185,7 @@ public sealed class OrderDocumentConversion(ITenantContext tenant, IConfiguratio
             }
             logger?.LogInformation("Document extraction {Route} {Extension} {Bytes} bytes {Orders} orders in {ElapsedMs} ms",route,extension,file.Length,drafts.Count,timer.ElapsedMilliseconds);
 
+            foreach(var draft in drafts.Where(d=>d.ExtractionError is null))ArticleDocumentAccounts.Configure(draft,formRules);
             if (!deferAddressLookup) await native.ResolveDocumentAddresses(drafts, ct);
             if (!publishedIncrementally)
                 for (var i=0;i<drafts.Count;i++) Identify(drafts[i],batch,i+1,extension);

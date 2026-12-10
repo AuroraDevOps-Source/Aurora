@@ -1,0 +1,4 @@
+{"Saved":true,"Company":"Waylanders","Host":"172.23.0.4","Database":"D:\\db\\ilog\\OPERATIONS.FDB","Revision":6,"SourceKey":"nova-52b42eb079316f8b5956848df601c29f"}
+
+{"saved": true, "host": "172.23.0.4", "database": "D:\\db\\ilog\\OPERATIONS.FDB", "port": 3050, "otherSettingsAndSyncHistoryUnchanged": true, "backup": "/opt/aurora-auth/backups/20261204-waylanders-ilog-connection", "connectionTestPassed": false}
+Connection test failed: timeout connecting to Firebird

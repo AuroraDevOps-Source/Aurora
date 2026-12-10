@@ -252,6 +252,7 @@ builder.Services.AddScoped<Aurora.Modules.Routing.FreightWorkflowStore>();
 builder.Services.AddScoped<Aurora.Modules.Routing.TerminalStore>();
 builder.Services.AddScoped<Aurora.Modules.Routing.WorkspaceResetStore>();
 builder.Services.AddScoped<Aurora.Modules.Routing.CustomerStore>();
+builder.Services.AddScoped<Aurora.Modules.Routing.DockHoursStore>();
 builder.Services.Configure<PtvSettings>(builder.Configuration.GetSection(PtvSettings.SectionName));
 builder.Services.AddHttpClient<Aurora.Modules.Routing.MasterAddressLookup>(client => client.Timeout = TimeSpan.FromSeconds(12));
 builder.Services.AddHttpClient("PtvRoadRouting", client => client.Timeout = TimeSpan.FromSeconds(60));
