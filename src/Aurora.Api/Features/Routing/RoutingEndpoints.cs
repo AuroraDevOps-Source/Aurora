@@ -32,10 +32,12 @@ public static class RoutingEndpoints
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(60 * 1024 * 1024));
         group.MapGet("/sessions/{id:guid}", (Guid id, HttpContext context, PlanningSessions sessions, CancellationToken ct) => sessions.Poll(id, context.User, false, ct, context.Request.Query.ContainsKey("inputs")));
         group.MapPost("/sessions/{id:guid}/stop", (Guid id, HttpContext context, PlanningSessions sessions, CancellationToken ct) => sessions.Poll(id, context.User, true, ct));
-        group.MapPost("/sessions/{id:guid}/accept/{candidateId}", (Guid id, string candidateId, HttpContext context, PlanningSessions sessions, CancellationToken ct) => sessions.Accept(id, candidateId, context.User, ct));
+        group.MapPost("/sessions/{id:guid}/accept/{candidateId}", (Guid id, string candidateId, HttpContext context, PlanningSessions sessions, Aurora.Modules.Routing.OrderWorkspace workspace, CancellationToken ct) => sessions.Accept(id, candidateId, context.User, ct,(draft,request,result)=>workspace.ValidateRoutingResult(draft,PlanningSessions.Owner(context.User),result,ct,request)));
         group.MapGet("/equipment", (Aurora.Modules.Routing.IPlanningDataSource source, CancellationToken ct) => OrderWorkspaceEndpoints.Guard(async()=>Results.Ok(await source.ReadFleet(ct))));
         group.MapPost("/equipment/import", () => Results.BadRequest(new ApiErrorDto("Manage equipment in Nova Fleet Management.")));
         group.MapPut("/equipment/types", (EquipmentTypeDto input,Aurora.Modules.Routing.EquipmentStore store,CancellationToken ct) => OrderWorkspaceEndpoints.Guard(async()=>{await store.Save(input,ct);return Results.Ok();}));
+        group.MapDelete("/equipment/types", (string code,long revision,HttpContext context,Aurora.Modules.Routing.EquipmentStore store,CancellationToken ct) => OrderWorkspaceEndpoints.Guard(async()=>{await store.DeleteType(code,revision,ct);context.Items[Aurora.Api.Features.Auth.AppLog.ReferencesKey]="Equipment type "+Aurora.Api.Features.Auth.AppLog.SafeDetail(code);return Results.NoContent();}))
+            .RequireAuthorization(p=>p.RequireRole("aurora:Admin","aurora:PowerUser"));
         group.MapPut("/equipment/units", (EquipmentUnitDto input,Aurora.Modules.Routing.EquipmentStore store,CancellationToken ct) => OrderWorkspaceEndpoints.Guard(async()=>{await store.Save(input,ct);return Results.Ok();}));
 
     }

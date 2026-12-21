@@ -1,0 +1,76 @@
+@using Microsoft.AspNetCore.Components.Forms
+@using Aurora.Contracts
+@inject HttpClient Http
+
+@if (enabled)
+{
+    <details class="west-delivery">
+        <summary>American West · Delivery manifest</summary>
+        <p>Use the original CSV (STOP, OrigTrm, Pro) or one XLSX worksheet (OrgTrm, Stop, Pro).
+            Preview checks existing FreightOps shipments. Any error stops the entire import.</p>
+        <div class="fields">
+            <label>Manifest date <input type="date" @bind="date" @bind:after="Reset" disabled="@busy" /></label>
+            <label>Delivery file <InputFile accept=".csv,.xlsx" OnChange="Choose" disabled="@busy" /></label>
+            <button type="button" disabled="@(busy || file is null || date is null)" @onclick="() => Submit(false)">Preview delivery</button>
+        </div>
+        <p role="status">@message</p>
+        @if (preview != null)
+        {
+            <button class="create" type="button" disabled="@busy" @onclick="() => Submit(true)">Create FreightOps delivery manifest</button>
+        }
+    </details>
+}
+
+@code {
+    IBrowserFile? file;
+    DateOnly? date;
+    bool busy, enabled;
+    string? message, preview;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { enabled = await Http.GetFromJsonAsync<bool>("api/v1/order-imports/west-delivery/enabled"); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or NotSupportedException)
+        { enabled = false; }
+    }
+
+    void Reset() { preview = message = null; }
+    void Choose(InputFileChangeEventArgs e) { file = e.File; Reset(); }
+
+    async Task Submit(bool commit)
+    {
+        if (busy || file == null || date == null || (commit && preview == null)) return;
+        if (file.Size > 5000000) { message = "Choose a file up to 5 MB."; return; }
+        var previous = preview;
+        preview = null;
+        busy = true;
+        message = commit ? "Creating delivery manifest…" : "Checking FreightOps shipments…";
+        try
+        {
+            using var form = new MultipartFormDataContent();
+            form.Add(new StreamContent(file.OpenReadStream(5000000)), "file", file.Name);
+            if (commit) form.Add(new StringContent(previous!), "preview");
+            var operation = commit ? "commit" : "preview";
+            using var response = await Http.PostAsync($"api/v1/order-imports/west-delivery/{operation}?date={date:yyyy-MM-dd}",form);
+            if (!response.IsSuccessStatusCode)
+            {
+                message = response.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Conflict
+                    ? (await response.Content.ReadFromJsonAsync<ApiErrorDto>())?.Error
+                    : "Unable to confirm access or delivery. Check FreightOps and preview again.";
+                return;
+            }
+            var result = await response.Content.ReadFromJsonAsync<WestDeliveryResult>() ?? throw new IOException();
+            message = result.State switch
+            {
+                "preview" => $"{result.Origin} · {date:yyyy-MM-dd} · {result.Shipments} PROs across {result.Stops} stops. No manifest created yet.",
+                "existing" => $"Already imported as {result.Number}.",
+                "created" => $"Created FreightOps delivery manifest {result.Number}.",
+                _ => "Could not confirm the result. Preview again."
+            };
+            if (result.State == "preview") preview = result.Preview;
+        }
+        catch (Exception e) when (e is IOException or HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or NotSupportedException)
+        { message = "Could not confirm delivery. Preview the same file and date before retrying."; }
+        finally { busy = false; }
+    }
+}

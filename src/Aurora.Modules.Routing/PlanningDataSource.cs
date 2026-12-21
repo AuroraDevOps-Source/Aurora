@@ -8,13 +8,16 @@ namespace Aurora.Modules.Routing;
 public interface IPlanningDataSource
 {
     bool Enabled { get; }
+    string DockHoursSourceKey => "local";
     DateOnly PlanningToday { get; }
     Task Lock(NpgsqlConnection db, NpgsqlTransaction tx, CancellationToken ct);
     Task<TerminalDto[]> ReadTerminals(CancellationToken ct);
     Task<EquipmentCatalogDto> ReadFleet(CancellationToken ct);
+    Task<EquipmentCatalogDto> ReadPlanningFleet(CancellationToken ct) => ReadFleet(ct);
     Task ResolveNodeForPlanning(TerminalDto node, CancellationToken ct);
     Task<string> ResolveOrdersForPlanning(string json, CancellationToken ct);
     Task RejectConsolidationOrders(string json, CancellationToken ct);
+    Task RejectHeldOrders(string json, CancellationToken ct);
     Task<(string Request,ReplanManifest[] Manifests)> IncludeOpenManifests(string request,TerminalDto origin,TerminalDto? destination,DateOnly date,CancellationToken ct);
     string PrepareDraft(string json, TerminalDto node);
     void ValidateSource(string json);

@@ -1,0 +1,5 @@
+@page "/account/users"
+@page "/aurora/users"
+@attribute [Authorize(Roles="AuroraAdmin,TenantAdmin")]
+<PageTitle>Users &amp; access - Aurora</PageTitle>
+<main class="pa-4"><UserAdministration /></main>

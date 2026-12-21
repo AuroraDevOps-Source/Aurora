@@ -13,7 +13,7 @@ internal static class OrderSyncEntities
         SELECT o.revision::bigint AS Revision,o.deleted_at IS NOT NULL AS Deleted,
           ((o.details || jsonb_build_object('Id',o.id,'ScheduledAt',o.scheduled_at,'Customer',o.customer,'City',o.city,'Status',o.status,
             'TerminalCode',COALESCE(t.code,o.details->>'TerminalCode'),'CustomerCode',COALESCE(c.code,o.details->>'CustomerCode')))
-            - 'SourceId' - 'Revision' - 'TerminalId' - 'CustomerId' - 'OptimizationDraftId' - 'ManifestId' - 'ManifestNumber' - 'StopNumber')::text AS Json
+            - 'SourceId' - 'Revision' - 'TerminalId' - 'CustomerId' - 'OptimizationDraftId' - 'ManifestId' - 'ManifestNumber' - 'StopNumber' - 'Hold' - 'Hot' - 'AppointmentRequired')::text AS Json
         FROM aurora_order o LEFT JOIN aurora_terminal t ON (t.tenant_id,t.id)=(o.tenant_id,o.terminal_id)
         LEFT JOIN aurora_customer c ON (c.tenant_id,c.id)=(o.tenant_id,o.customer_id)
         WHERE o.tenant_id=@tenantId AND o.source_id=@sourceId AND o.id=@id
@@ -37,7 +37,7 @@ internal static class OrderSyncEntities
     public static async Task<SyncEntity> Write(Guid tenantId,string? localId,JsonObject data,bool deleted,NpgsqlConnection db,NpgsqlTransaction tx,CancellationToken ct,bool integrationStaging=false)
     {
         var normalized=(JsonObject)data.DeepClone();
-        foreach(var key in new[]{"SourceId","Revision","TerminalId","CustomerId","OptimizationDraftId","ManifestId","ManifestNumber","StopNumber"}) normalized.Remove(key);
+        foreach(var key in new[]{"SourceId","Revision","TerminalId","CustomerId","OptimizationDraftId","ManifestId","ManifestNumber","StopNumber","Hold","Hot","AppointmentRequired"}) normalized.Remove(key);
         var item=normalized.Deserialize<TmsOrder>()??throw new FormatException("Invalid incoming order.");
         item.Validate();
         Guid sourceId;

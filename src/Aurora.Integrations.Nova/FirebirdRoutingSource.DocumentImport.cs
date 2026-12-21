@@ -8,6 +8,8 @@ public sealed partial class FirebirdRoutingSource
     {
         draft.ApplyLocalSchedule(TimeZoneInfo.FindSystemTimeZoneById(Options.TimeZoneId));
         var matches=await ResolveDocumentAddresses([draft],ct);
+        if (draft.AddressLookupMessages.Contains(NovaImportAddress.AmbiguousBillTo))
+            throw new FormatException(NovaImportAddress.AmbiguousBillTo);
         var edit=NovaDocumentImport.Build(draft,NewRecord("orders"),draft.NativeStatusId??NovaDocumentImport.DefaultStatus,TimeZoneInfo.FindSystemTimeZoneById(Options.TimeZoneId));
         if(matches.TryGetValue(draft,out var parties))foreach(var (part,address) in parties)
         {
@@ -15,7 +17,9 @@ public sealed partial class FirebirdRoutingSource
             if(part=="header")values["PB_BILL_ID"]=address.Code.Trim();
             else
             {
-                values["OPS_ACCTID"]=address.Code.Trim();values["OPS_ADDR3"]=address.Address3?.Trim();
+                values["OPS_ACCTID"]=address.Code.Trim();
+                if(draft.EditedAddressParts?.Contains(part)==true)continue;
+                values["OPS_ADDR3"]=address.Address3?.Trim();
                 if(HasCoordinates(address.Latitude,address.Longitude))
                 {values["OPS_LATITUDE"]=address.Latitude?.ToString(CultureInfo.InvariantCulture);values["OPS_LONGITUDE"]=address.Longitude?.ToString(CultureInfo.InvariantCulture);}
             }

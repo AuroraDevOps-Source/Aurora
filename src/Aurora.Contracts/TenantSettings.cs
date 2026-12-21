@@ -11,6 +11,7 @@ public sealed class TenantSettingsDto
     public string? GlobalInstructionsEdit { get; set; }
     public const int MaxDocumentInstructionsLength = 16000;
     // Older settings clients omit this field. An explicit empty string clears it.
+    public List<DocumentFormRule>? DocumentFormRules {get;set;}
     public string? DocumentExtractionInstructions {get;set;}
     public int Revision {get;set;}
     public decimal DriverCostPerHour {get;set;}
@@ -45,6 +46,8 @@ public sealed class NovaConnectionSettings
 }
 public sealed class FreightOpsConnectionSettings
 {
+    // Null preserves the saved choice when an older settings client omits this field.
+    public bool? UseForDataEntry {get;set;}
     public string ApiUrl {get;set;}="";
     public string UserName {get;set;}="";
     public string? Password {get;set;}

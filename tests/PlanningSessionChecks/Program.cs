@@ -179,7 +179,70 @@ await store.Start(unrelated, owner);
 await store.ResetWorkspace(() => Task.FromResult((new WorkspaceResetResult(1, 1, 1), new[] { draftId })));
 Check(Status(await store.Poll(explicitPin.Id, owner, false, default)) == 404, "reset removes sessions belonging to cleared drafts");
 Check(Status(await store.Poll(unrelated.Id, owner, false, default)) == 200, "reset preserves sessions for other drafts");
+var hotInput=RoutingInput.Parse(json);
+var missingHot=RoutingInput.Text(RoutingInput.Orders(hotInput).First(o=>RoutingInput.Text(o["id"])!=firstOrder)["id"])!;
+RoutingInput.ReportOrder(hotInput,missingHot)!["hot"]=true;
+var hotDto=dto with {Id=Guid.NewGuid(),RequestJson=hotInput.ToJsonString(),KeepAssignments=false,PreviousResult=null};
+await store.Start(hotDto,owner);
+Check(RoutingInput.Orders(providerRequest!).Single(o=>RoutingInput.Text(o["id"])==missingHot)["properties"]?["insourcingRevenue"] is null,"Hot reaches the provider as a first-objective order");
+Check(RoutingInput.Orders(providerRequest!).Single(o=>RoutingInput.Text(o["id"])==firstOrder)["properties"]?["insourcingRevenue"] is not null,"ordinary orders reach the provider with secondary priority when Hot exists");
+var hotSession=Value(await store.Poll(hotDto.Id,owner,false,default));
+Check(hotSession.Candidates.Single().MissingHotOrders.SequenceEqual([missingHot]),"session candidates expose infeasible or omitted Hot orders");
+Check(Status(await store.Accept(hotDto.Id,hotSession.Candidates.Single().Id,owner,default))==409,"candidate acceptance rejects an omitted Hot order");
+try{await store.Completed(hotDto.Id,draftId,owner,default);throw new Exception("Hot omission reached manifests");}catch(FormatException e)when(e.Message.Contains("Hot orders")){count++;}
+var hotRecovery=Value(await recovered.Poll(hotDto.Id,owner,false,default,includeInputs:true));
+Check(hotRecovery.Candidates.Single().MissingHotOrders.SequenceEqual([missingHot]),"Hot requirements survive session restart and reconnect");
+hotInput["reporting"]!["orders"]![missingHot]!["hot"]=false;hotInput["reporting"]!["orders"]![firstOrder]!["hot"]=true;
+var feasibleHot=hotDto with {Id=Guid.NewGuid(),RequestJson=hotInput.ToJsonString()};
+await store.Start(feasibleHot,owner);var feasibleSession=Value(await store.Poll(feasibleHot.Id,owner,false,default));
+Check(Status(await store.Accept(feasibleHot.Id,feasibleSession.Candidates.Single().Id,owner,default,(_,_,_)=>throw new FormatException("Hot changed after optimization")))==409,"acceptance invokes the current database flag check before accepting");
+Check(Status(await store.Accept(feasibleHot.Id,feasibleSession.Candidates.Single().Id,owner,default))==200,"all Hot scheduled permits acceptance even with ordinary orders left off");
+var appointmentInput=RoutingInput.Parse(json);
+foreach(var order in RoutingInput.Orders(appointmentInput))
+{
+    var report=RoutingInput.ReportOrder(appointmentInput,RoutingInput.Text(order["id"])!)!;
+    report.Remove("appointment");report.Remove("appointmentDetail");
+}
+RoutingInput.ReportOrder(appointmentInput,firstOrder)!["appointmentRequired"]=true;
+var appointmentDto=dto with {Id=Guid.NewGuid(),RequestJson=appointmentInput.ToJsonString(),KeepAssignments=false,PreviousResult=null};
+await store.Start(appointmentDto,owner);
+Check(!RoutingInput.Orders(providerRequest!).Any(o=>RoutingInput.Text(o["id"])==firstOrder),"the real submit path excludes missing required appointments");
+// This simulated provider deliberately returns that excluded order anyway.
+var appointmentSession=Value(await store.Poll(appointmentDto.Id,owner,false,default));
+Check(appointmentSession.Candidates.Single().MissingAppointments.Contains(firstOrder),"invalid provider schedules are marked as missing required appointments");
+Check(Status(await store.Accept(appointmentDto.Id,appointmentSession.Candidates.Single().Id,owner,default))==409,"candidate acceptance rejects a provider bypass of appointment eligibility");
+try{await store.Completed(appointmentDto.Id,draftId,owner,default);throw new Exception("Missing appointment reached manifests");}catch(FormatException e)when(e.Message.Contains("requires an appointment")){count++;}
+var appointmentRecovery=Value(await recovered.Poll(appointmentDto.Id,owner,false,default,includeInputs:true));
+Check(appointmentRecovery.Candidates.Single().MissingAppointments.Contains(firstOrder),"required appointment protection survives session recovery");
 listener.Stop(); await loop;
+var closed=RoutingInput.Parse(json);
+foreach(var order in RoutingInput.Orders(closed))
+{
+    var id=RoutingInput.Text(order["id"])!;
+    RoutingInput.ReportOrder(closed,id)![DockHoursPlanning.SnapshotKey]=System.Text.Json.JsonSerializer.SerializeToNode(new DockHoursSnapshot("TEST","TEST",1,new DockHoursSchedule()));
+}
+var closedInput=dto with {Id=Guid.NewGuid(),RequestJson=closed.ToJsonString(),PreviousResult=null,KeepAssignments=false};
+var beforeClosed=submits;
+var closedSession=Value(await store.Start(closedInput,owner));
+Check(closedSession.Status=="SUCCEEDED" && closedSession.Result!.Summary!.Scheduled==0 && closedSession.Result.DroppedOrders.Count==RoutingInput.Orders(closed).Count(),"all-closed dock selection completes locally with every order unassigned");
+Check(submits==beforeClosed,"closed docks never submit an empty optimization job");
+var closedRecovery=Value(await recovered.Poll(closedInput.Id,owner,false,default,includeInputs:true));
+Check(closedRecovery.Warning is null && closedRecovery.Result!.DroppedOrders.Count==closedSession.Result!.DroppedOrders.Count,"closed-dock results survive reconnect without an unconfirmed-submission warning");
+Check(Status(await store.Accept(closedInput.Id,closedSession.Candidates.Single().Id,owner,default))==200,"a local dock-hours result supports normal candidate acceptance");
+RoutingInput.ReportOrder(closed,firstOrder)!["hot"]=true;
+var hotClosedInput=closedInput with {Id=Guid.NewGuid(),RequestJson=closed.ToJsonString()};
+var hotClosedSession=Value(await store.Start(hotClosedInput,owner));
+Check(hotClosedSession.Candidates.Single().MissingHotOrders.Contains(firstOrder),"closed docks keep Hot visible as a blocking conflict");
+Check(Status(await store.Accept(hotClosedInput.Id,hotClosedSession.Candidates.Single().Id,owner,default))==409,"Hot cannot bypass closed docks or be accepted as left off");
+foreach(var order in RoutingInput.Orders(appointmentInput))RoutingInput.ReportOrder(appointmentInput,RoutingInput.Text(order["id"])!)!["appointmentRequired"]=true;
+var allAppointmentDto=appointmentDto with {Id=Guid.NewGuid(),RequestJson=appointmentInput.ToJsonString()};var beforeAppointments=submits;
+var allAppointmentSession=Value(await store.Start(allAppointmentDto,owner));
+Check(allAppointmentSession.Status=="SUCCEEDED" && allAppointmentSession.Result!.Summary!.Scheduled==0 && allAppointmentSession.Result.DroppedOrders.All(o=>o.Reason.Contains("requires an appointment")),"all missing appointments finish locally with explicit left-off reasons");
+Check(submits==beforeAppointments,"all missing appointments never submit an empty provider request");
+Check(Status(await store.Accept(allAppointmentDto.Id,allAppointmentSession.Candidates.Single().Id,owner,default))==200,"ordinary orders awaiting appointments may remain unscheduled");
+RoutingInput.ReportOrder(appointmentInput,firstOrder)!["hot"]=true;
+var hotAppointmentDto=allAppointmentDto with {Id=Guid.NewGuid(),RequestJson=appointmentInput.ToJsonString()};var hotAppointmentSession=Value(await store.Start(hotAppointmentDto,owner));
+Check(Status(await store.Accept(hotAppointmentDto.Id,hotAppointmentSession.Candidates.Single().Id,owner,default))==409,"Hot without its required appointment blocks plan acceptance");
 Directory.Delete(directory, true);
 Console.WriteLine($"{count} planning session checks passed.");
 

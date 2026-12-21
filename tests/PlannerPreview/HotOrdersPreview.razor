@@ -1,0 +1,9 @@
+@inject HttpClient Http
+<main style="padding:24px">
+    <h1>Order routing flags preview</h1>
+    <p>Synthetic orders. Double-click a row to change Hold, Hot, or Appointment Required; saves stay in memory.</p>
+    <Aurora.Client.Pages.Shared.NovaRecords Kind="orders" />
+</main>
+@code {
+    protected override void OnInitialized()=>Http.DefaultRequestHeaders.Add("X-Preview-Hot","true");
+}

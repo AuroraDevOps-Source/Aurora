@@ -20,6 +20,8 @@ var connectionString = builder.Configuration.GetConnectionString("Aurora")
 // superuser before this ever runs for the first time.
 var upgrader = DeployChanges.To
     .PostgresqlDatabase(connectionString)
+    // Preserve PostgreSQL dollar-quoted strings such as $r$ and $article$ in embedded SQL.
+    .WithVariablesDisabled()
     .WithScriptsEmbeddedInAssembly(typeof(Program).Assembly)
     .LogToConsole()
     .Build();

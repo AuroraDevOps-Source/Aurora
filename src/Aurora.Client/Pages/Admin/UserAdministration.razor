@@ -1,61 +1,164 @@
 @inject HttpClient Http
 
-@if(_error is not null){<p class="alert" role="alert">@_error</p>}
-@if(_message is not null){<p role="status">@_message</p>}
-<section class="planning-card">
-@if(!_editing)
-{
-    <div class="user-toolbar"><h2>Users</h2><span class="spacer"></span><button class="primary-button" disabled="@_busy" @onclick="New">Add user</button></div>
-    <div class="manifest-table-wrap"><table class="manifest-table"><thead><tr><th>Username</th><th>Email</th><th>Level</th><th></th></tr></thead>
-    <tbody>@foreach(var user in _users){<EditGridRow Disabled="@(_busy || !user.CanEdit)" OnEdit="()=>Edit(user)"><td>@user.UserName</td><td>@user.Email</td><td>@user.Level</td><td @ondblclick:stopPropagation="true" @onkeydown:stopPropagation="true"><button class="text-button" disabled="@(_busy || !user.CanEdit)" @onclick="()=>SendInvitation(user)">Send invitation</button><button class="text-button" disabled="@(_busy || !user.CanEdit)" @onclick="()=>_delete=user">Delete</button></td></EditGridRow>}</tbody></table></div>
-    @if(_delete is not null){<div class="delete-prompt" role="alert">Delete login <strong>@_delete.UserName</strong>? <button class="outline-button" disabled="@_busy" @onclick="()=>_delete=null">Cancel</button><button class="primary-button" disabled="@_busy" @onclick="Delete">Delete user</button></div>}
-}
-else
-{
-    <h2>@(_id is null?"Add user":"Edit user")</h2>
-    @if (_id is null) { <p>An invitation email will ask this user to sign in and change their password. Provide their initial password separately.</p> }
-    <fieldset disabled="@_busy">
-        <fieldset class="edit-group"><legend>Account & access</legend><div class="user-fields">
-            <label class="field">Username<input id="managed-user-name" name="managed-user-name" @bind="_name" autocomplete="section-managed-user username" data-1p-ignore="true" data-lpignore="true" maxlength="256" /></label>
-            <label class="field">Email<input type="email" @bind="_email" maxlength="256" /></label>
-            <label class="field">Level<select @bind="_level"><option>Administrator</option><option>Power User</option><option>User</option></select></label>
-            <label class="field">@(_id is null?"Login password":"New login password")<input id="managed-user-password" name="managed-user-password" type="password" @bind="_loginPassword" autocomplete="section-managed-user new-password" data-1p-ignore="true" data-lpignore="true" placeholder="@(_id is null?"Required":"Leave blank to keep current")" /></label>
-        </div></fieldset>
-        <div class="user-toolbar"><span class="spacer"></span><button class="outline-button" @onclick="Cancel">Cancel</button><button class="primary-button" @onclick="Save">Save</button></div>
-    </fieldset>
-}
+<section class="planning-card user-directory">
+    @if(_error is not null){<p class="alert" role="alert">@_error</p>}
+    @if(_message is not null){<p class="saved" role="status">@_message</p>}
+    @if(!_editing)
+    {
+        <div class="user-toolbar">
+            <h2>Users &amp; access</h2>
+            <span class="company">@_session?.CompanyName</span>
+            <span class="spacer"></span>
+            <input type="search" aria-label="Search users" placeholder="Search username or email" @bind="_search" @bind:event="oninput" />
+            <button class="primary-button" disabled="@(_busy || _session is null)" @onclick="()=>Edit(null)">@(Platform?"Add user":"Invite user")</button>
+        </div>
+        <div class="manifest-table-wrap">
+            <table class="manifest-table">
+                <thead><tr><th>Username</th><th>Email</th><th>Level</th><th>Status</th></tr></thead>
+                <tbody>
+                    @foreach(var user in Filtered)
+                    {
+                        <EditGridRow @key="user.Id" Disabled="@(_busy || !user.CanEdit)" OnEdit="()=>Edit(user)">
+                            <td>@user.UserName</td><td>@user.Email</td>
+                            <td>@(user.IsAuroraAdmin?DirectoryLevels.AuroraAdmin:user.Level)</td>
+                            <td>@Status(user)</td>
+                        </EditGridRow>
+                    }
+                    @if(!_busy && !Filtered.Any()){<tr><td colspan="4">No matching users.</td></tr>}
+                </tbody>
+            </table>
+        </div>
+    }
+    else
+    {
+        <div class="user-toolbar">
+            <h2>@(_original is null?(Platform?"Add user":"Invite user"):"Edit user")</h2>
+            <span class="company">@_session?.CompanyName</span>
+        </div>
+        <form class="user-form" method="post" autocomplete="off" @onsubmit="Save" @onsubmit:preventDefault>
+            <fieldset disabled="@_busy">
+                <div class="user-fields">
+                    <label class="field">Username<input @bind="_name" disabled="@(!CanEditProfile)" required maxlength="256" autocomplete="off" /></label>
+                    <label class="field">Email<input type="email" @bind="_email" disabled="@(!CanEditProfile)" required maxlength="256" /></label>
+                    <label class="field">Level
+                        <select @bind="_level" disabled="@(Self || !Local)">
+                            @if(Platform){<option value="AuroraAdmin">AuroraAdmin (all companies)</option>}
+                            <option>TenantAdmin</option><option>TenantPowerUser</option><option>TenantUser</option>
+                        </select>
+                    </label>
+                    @if(Platform && !Self)
+                    {
+                        <label class="field">@(_original is null?"Initial password":"New password")
+                            <input type="password" autocomplete="new-password" minlength="10" maxlength="256"
+                                   placeholder="@(_original is null?"Leave blank to send an invitation":"Leave blank to keep current password")"
+                                   @bind="_password" @bind:event="oninput" />
+                        </label>
+                    }
+                </div>
+                @if(!CanEditProfile){<p class="hint">Another company manages this username and email.</p>}
+                @if(Platform && _original is not null)
+                {
+                    <label class="check access"><input type="checkbox" @bind="_disabled" disabled="@Self" /> Disable account</label>
+                }
+                @if(Local)
+                {
+                    <fieldset class="edit-group">
+                        <legend>Applications</legend>
+                        <div class="app-list">
+                            @foreach(var app in _apps)
+                            {
+                                <label class="check"><input type="checkbox" checked="@Allowed(app.Code)" disabled="@(!app.IsEnabled)" @onchange="e=>Allow(app.Code,(bool)e.Value!)" />
+                                    @app.Name @if(!app.IsEnabled){<span class="hint">(unavailable)</span>}
+                                </label>
+                            }
+                        </div>
+                    </fieldset>
+                }
+                <div class="user-toolbar actions">
+                    @if(_original is { InvitationPending:true, IsActive:true, AccountActive:true } pending && Local)
+                    {
+                        <button type="button" class="outline-button" disabled="@(_disabled || _password.Length>0 || _email!=pending.Email || _name!=pending.UserName)" @onclick="()=>Resend(pending)">Resend invitation</button>
+                    }
+                    <span class="spacer"></span>
+                    <button type="button" class="outline-button" @onclick="Cancel">Cancel</button>
+                    <button type="submit" class="primary-button">@(_busy?"Saving…":"Save")</button>
+                </div>
+            </fieldset>
+        </form>
+    }
 </section>
 
 @code {
-    const string Url="api/v1/admin/users";
-    AdminUserDto[] _users=[];AdminUserDto? _delete;
-    Guid? _id;bool _editing,_busy;
-    string _name="",_email="",_level="User",_revision="",_loginPassword="";
+    const string Url="api/v1/directory/users";
+    DirectorySession? _session;
+    AdminUserDto[] _users=[];
+    AdminUserDto? _original;
+    DirectoryApp[] _apps=[];
+    UserAppAccess[] _access=[];
+    bool _editing,_busy,_disabled;
+    string _search="",_name="",_email="",_password="",_level=DirectoryLevels.TenantUser;
     string? _error,_message;
+    bool Platform=>_session?.CanManageTenants==true;
+    bool Self=>_original is not null && _original.Id==_session?.UserId;
+    bool Local=>_original?.IsMember!=false;
+    bool CanEditProfile=>_original?.CanEditProfile!=false;
+    IEnumerable<AdminUserDto> Filtered=>_users.Where(u=>u.UserName.Contains(_search.Trim(),StringComparison.OrdinalIgnoreCase)
+        || u.Email.Contains(_search.Trim(),StringComparison.OrdinalIgnoreCase));
+    static string Status(AdminUserDto user)=>!user.AccountActive?"Account disabled":
+        user.IsMember && !user.IsActive?"Company access disabled":user.InvitationPending?"Invited":"Active";
     protected override async Task OnInitializedAsync()=>await Run(Load);
-    async Task Load(){using var response=await Http.GetAsync(Url);await Check(response);_users=(await response.Content.ReadFromJsonAsync<AdminUserDto[]>())??[];}
-    void New(){_id=null;_editing=true;_delete=null;_name=_email=_revision=_loginPassword="";_level="User";_error=_message=null;}
-    void Edit(AdminUserDto user){_id=user.Id;_name=user.UserName;_email=user.Email;_level=user.Level;_revision=user.Revision;_loginPassword="";_editing=true;_delete=null;_error=_message=null;}
-    void Cancel(){_editing=false;_loginPassword="";_error=_message=null;}
-    AdminUserEdit Input()=>new(_name,_email,_level,_loginPassword,_revision);
+    async Task Load()
+    {
+        _session=await Http.GetFromJsonAsync<DirectorySession>("api/v1/directory/session")??throw new FormatException("Sign in again.");
+        using var response=await Http.GetAsync(Url);
+        await ApiResponse.Check(response);
+        _users=await response.Content.ReadFromJsonAsync<AdminUserDto[]>()??[];
+        _apps=await Http.GetFromJsonAsync<DirectoryApp[]>("api/v1/directory/apps")??[];
+    }
+    void Edit(AdminUserDto? user)
+    {
+        _original=user;_editing=true;_error=_message=null;
+        _name=user?.UserName??"";_email=user?.Email??"";_password="";
+        _level=user?.IsAuroraAdmin==true?DirectoryLevels.AuroraAdmin:user?.Level??DirectoryLevels.TenantUser;
+        _disabled=user?.AccountActive==false;
+        _access=user?.Applications??[];
+    }
+    void Cancel(){_editing=false;_original=null;_password="";_error=_message=null;}
+    bool Allowed(string code)=>_access.Any(a=>a.Code==code && a.IsAllowed);
+    void Allow(string code,bool allowed)
+    {
+        var previous=_access.FirstOrDefault(a=>a.Code==code);
+        _access=[.._access.Where(a=>a.Code!=code),new(code,allowed,previous?.IsEnabled??true)];
+    }
     async Task Save()=>await Run(async()=>
     {
-        var creating=_id is null;
-        using var response=creating?await Http.PostAsJsonAsync(Url,Input()):await Http.PutAsJsonAsync($"{Url}/{_id}",Input());
-        await Check(response);
+        var platformLevel=_level==DirectoryLevels.AuroraAdmin;
+        var setPassword=Platform && !Self && _password.Length>0;
+        var input=new AdminUserEdit(_name,_email,platformLevel?_original?.Level??DirectoryLevels.TenantUser:_level,
+            setPassword?_password:null,_original?.Revision??"",SendInvitation:!setPassword,
+            IsActive:_original?.IsActive??true,Applications:Local?_access:null,
+            IsAuroraAdmin:Platform && platformLevel!=(_original?.IsAuroraAdmin==true)?platformLevel:null,
+            AccountActive:Platform && _original is not null && _original.AccountActive!=(!_disabled)?!_disabled:null);
+        var creating=_original is null;
+        using var response=creating?await Http.PostAsJsonAsync(Url,input):await Http.PutAsJsonAsync($"{Url}/{_original!.Id}",input);
+        await ApiResponse.Check(response);
         var created=creating?await response.Content.ReadFromJsonAsync<AdminUserCreated>():null;
-        _editing=false;_loginPassword="";
-        _message=created is null?"User saved.":created.Invitation.Sent?"User created.":"User created, but the invitation email was not sent. "+created.Invitation.Error;
+        Cancel();
+        _message=setPassword?$"Saved {_name} with a new password. No email was sent.":created is null?"User saved.":
+            created.Invitation.Sent?"User added and invitation sent.":"User added, but the invitation was not sent. "+created.Invitation.Error;
         await Load();
     });
-    async Task SendInvitation(AdminUserDto user)=>await Run(async()=>
+    async Task Resend(AdminUserDto user)=>await Run(async()=>
     {
         using var response=await Http.PostAsync($"{Url}/{user.Id}/invitation",null);
-        await Check(response);
+        await ApiResponse.Check(response);
         var result=await response.Content.ReadFromJsonAsync<InvitationEmailResult>();
-        if(result?.Sent!=true)_error=result?.Error??"Invitation email could not be sent.";
+        if(result?.Sent!=true)_error=result?.Error??"Invitation email could not be sent.";else _message="Invitation sent.";
     });
-    async Task Delete()=>await Run(async()=>{using var response=await Http.DeleteAsync($"{Url}/{_delete!.Id}?revision={Uri.EscapeDataString(_delete.Revision)}");await Check(response);_delete=null;await Load();_message="User deleted.";});
-    async Task Run(Func<Task> action){if(_busy)return;_busy=true;_error=_message=null;try{await action();}catch(Exception ex){_error=ex.Message;}finally{_busy=false;}}
-    static Task Check(HttpResponseMessage response)=>Aurora.Client.ApiResponse.Check(response);
+    async Task Run(Func<Task> action)
+    {
+        if(_busy)return;
+        _busy=true;_error=_message=null;
+        try{await action();}catch(Exception ex){_error=ex.Message;}finally{_busy=false;}
+    }
 }

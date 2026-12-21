@@ -8,6 +8,10 @@ public sealed partial class FirebirdRoutingSource
 {
     public async Task DeleteTruck(long id, string revision, CancellationToken ct, bool rollbackOnly = false)
     {
+        await using var pg=await factory.OpenConnectionAsync(ct);
+        await using var profileTx=await pg.BeginTransactionAsync(ct);
+        await Lock(pg,profileTx,ct);
+        await EquipmentTypeTemplateStore.Lock(pg,profileTx,tenant.TenantId,ct);
         await using var db = await Open(ct);
         await using var tx = BeginCreate(db);
         var current = await ReadRecord(db, tx, "fleet", id, true, ct);
@@ -21,6 +25,12 @@ public sealed partial class FirebirdRoutingSource
         if (inUse) throw new FormatException("This truck is assigned to orders, manifests or stops and cannot be deleted.");
         await db.ExecuteAsync(new CommandDefinition("UPDATE EQUIP_HEADER SET EH_DELETE_DATE=CURRENT_TIMESTAMP WHERE EH_ID=@id", new { id }, tx, cancellationToken: ct));
         if (rollbackOnly) await tx.RollbackAsync(ct); else await tx.CommitAsync(ct);
+        if(!rollbackOnly)
+        {
+            await pg.ExecuteAsync(new CommandDefinition("DELETE FROM routing_equipment_type WHERE tenant_id=@TenantId AND code=@code",
+                new{tenant.TenantId,code=EquipmentProfileKey(id)},profileTx,cancellationToken:ct));
+            await profileTx.CommitAsync(ct);
+        }
     }
 
     public async Task DeleteTransportationNode(string id, string revision, CancellationToken ct, bool rollbackOnly = false)

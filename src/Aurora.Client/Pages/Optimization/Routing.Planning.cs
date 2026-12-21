@@ -15,8 +15,11 @@ public partial class Routing
     private Guid? _completedSessionId;
     private bool _workspaceFinished, _savingManifest, _planCancelled, _cancellingPlan;
     private string? _planName;
+    private IReadOnlyList<string> MissingHotOrders => ReviewData.MissingHotOrders;
+    private string? AppointmentIssue(string id)=>_sourceJson is null?null:OrderAppointment.Issue(PlanRoot,id);
+    private bool IsHot(string id) => _sourceJson is not null && OrderHot.IsHot(PlanRoot,id);
     private int AcceptedRoutes => _result?.Routes.Count(r => r.Pros.Count > 0) ?? 0;
-    private ReplanManifest[] IncludedManifests => _sourceJson is null?[]:ManifestReplanning.Included(_sourceJson);
+    private ReplanManifest[] IncludedManifests => ReviewData.IncludedManifests;
     private string[] UnscheduledManifestOrders => IncludedManifests.SelectMany(m=>m.OrderIds).Where(id=>_result is not null && !_result.Routes.Any(r=>r.Pros.Any(p=>p.ProNumber==id))).ToArray();
     private async Task CancelPlan()
     {
@@ -61,7 +64,7 @@ public partial class Routing
     private void ApplyFleet(string json)
     {
         SetInput(json, _sourceName, preserveResult: true);
-        _setupMessage = _result is null ? null : "Truck settings updated. Re-optimize to update the routes.";
+        _setupMessage = _result is null ? null : "Equipment settings updated. Re-optimize to update the routes.";
     }
     private async Task<bool> StartPlanning(string json, string fileName, bool quick)
     {
@@ -135,7 +138,17 @@ public partial class Routing
                 if (!DebugOptimization)
                 {
                     var best = PlanningCandidateSelection.LeastMiles(_session.Candidates);
-                    if (best is null) { _error = "The search finished without a usable route distance. Reconnect to retry retrieving the result."; return false; }
+                    if (best is null)
+                    {
+                        if (_session.Result is { } incomplete && _session.Candidates.Any(c => c.MissingHotOrders.Length > 0 || c.MissingAppointments.Length > 0))
+                        {
+                            await UsePlan(incomplete,id);
+                            _completedSessionId=null;
+                            _error=MissingHotOrders.Count>0?OrderHot.Message(MissingHotOrders):"A required appointment is missing. Add the appointment and re-optimize before accepting this plan.";
+                        }
+                        else _error = "The search finished without a usable route distance. Reconnect to retry retrieving the result.";
+                        return false;
+                    }
                     _busyLabel = "Applying the plan with the fewest miles…";
                     StateHasChanged();
                     await AcceptCandidate(best.Id);
@@ -162,8 +175,8 @@ public partial class Routing
         StateHasChanged();
     }
 
-    private bool IsRemoved(string orderId) => _sourceJson is not null && PlanOrderDecisions.Get(RoutingInput.Parse(_sourceJson), orderId) == PlanOrderDecisions.Excluded;
-    private IReadOnlyList<DroppedOrderDto> LeftOffOrders => _sourceJson is not null && _result is not null ? PlannerLeftOff.Read(_sourceJson, _result) : [];
+    private bool IsRemoved(string orderId) => _sourceJson is not null && PlanOrderDecisions.Get(PlanRoot, orderId) == PlanOrderDecisions.Excluded;
+    private IReadOnlyList<DroppedOrderDto> LeftOffOrders => ReviewData.LeftOffOrders;
     private bool CanEditOrders => !IsWorking && !_workspaceFinished && !_planCancelled && !_appointmentEditing;
     private DotNetObjectReference<Routing>? _dragReference;
     [JSInvokable]
@@ -190,7 +203,7 @@ public partial class Routing
         get
         {
             if (_completedSessionId is null || _result is null || _sourceJson is null) return [];
-            return PlanOrderDecisions.UnscheduledPins(_sourceJson, _result);
+            return ReviewData.UnscheduledPins;
         }
     }
     private async Task AcceptCandidate(string candidateId)

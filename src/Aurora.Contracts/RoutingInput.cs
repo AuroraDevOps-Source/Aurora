@@ -8,7 +8,13 @@ using System.Text.RegularExpressions;
 namespace Aurora.Contracts;
 
 public sealed record AppointmentWindowDto(DateTimeOffset? EarliestStart, DateTimeOffset? LatestStart, DateTimeOffset? LatestEnd);
-public sealed record AppointmentInfoDto(IReadOnlyList<AppointmentWindowDto> Windows, bool? Confirmed, string Source, bool Enforced);
+public sealed record AppointmentInfoDto(IReadOnlyList<AppointmentWindowDto> Windows, bool? Confirmed, string Source, bool Enforced)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public DockHoursInfoDto? DockHours {get;init;}
+    public bool Required {get;init;}
+    public string? RoutingIssue {get;init;}
+}
 public sealed record AppointmentImportResult(string Json, int Imported);
 
 /// <summary>File-based appointment enrichment shared by the browser and API. Never reads live freight.</summary>
@@ -80,7 +86,7 @@ public static class RoutingInput
     /// </summary>
     public static string Prepare(string json)
     {
-        var root = Parse(json);
+        var root = DockHoursPlanning.Apply(Parse(json));
         var locations = root["locations"] as JsonArray ?? throw new FormatException("The request needs a locations array.");
         var deliveries = Orders(root);
         if (!deliveries.Any()) throw new FormatException("This workspace requires pickup or delivery orders.");
@@ -88,6 +94,7 @@ public static class RoutingInput
         {
             var id = Text(order["id"]) ?? throw new FormatException("Every delivery needs an ID.");
             var report = ReportOrder(root, id);
+            if (PlanningEligibility.Issue(root, id) is not null) continue;
             var appointment = Appointment(report);
             if (appointment is null) continue;
             var (start, end) = Bounds(appointment);
@@ -161,21 +168,24 @@ public static class RoutingInput
     {
         var order = Orders(root).FirstOrDefault(x => Text(x["id"]) == orderId);
         var appointment = Appointment(ReportOrder(root, orderId));
+        var required=OrderAppointment.Required(root,orderId);
+        if(OrderAppointment.Issue(root,orderId) is {} issue)return new([],false,"Appointment required",false){Required=true,RoutingIssue=issue,DockHours=DockHoursPlanning.Describe(root,orderId)};
         var delivery = CustomerTask(order);
         var location = Items(root["locations"]).FirstOrDefault(x => Text(x["id"]) == Text(delivery?["locationId"]));
         var slots = Items(location?["stopProperties"]?["timeSlots"]);
         if (delivery?["timeSlotIds"] is JsonArray ids && ids.Count > 0)
             slots = slots.Where(s => ids.Select(Text).Contains(Text(s["id"])));
         var windows = slots.Select(s => new AppointmentWindowDto(Time(s["earliestStart"]), Time(s["latestStart"]), Time(s["latestEnd"]))).ToList();
+        var dock = DockHoursPlanning.Describe(root, orderId);
         if (appointment is not null)
         {
             var (start, end) = Bounds(appointment);
-            if (start is null) return windows.Count > 0 ? new(windows, null, "PTV time slots", true) : null;
+            if (start is null) return windows.Count > 0 || dock is not null ? new(windows, null, dock is null ? "PTV time slots" : "Dock hours", true){DockHours=dock,Required=required} : null;
             var confirmed = Confirmed(appointment);
             // Preserve the customer's appointment separately from any tighter opening-hours limits.
-            return new([new(start, end, null)], confirmed, "Imported appointment", confirmed == true);
+            return new([new(start, end, null)], confirmed, "Imported appointment", confirmed == true){DockHours=dock,Required=required};
         }
-        return windows.Count > 0 ? new(windows, null, "PTV time slots", true) : null;
+        return windows.Count > 0 || dock is not null ? new(windows, null, dock is null ? "PTV time slots" : "Dock hours", true){DockHours=dock,Required=required} : null;
     }
 
     public static string AppointmentTemplate(string json)

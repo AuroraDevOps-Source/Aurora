@@ -201,6 +201,7 @@ public static class DevDataSeeder
                 TenantId = DevTenantId,
                 UserId = user.Id,
                 IsDefault = true,
+                AccessLevel = "TenantAdmin",
                 JoinedUtc = DateTimeOffset.UtcNow
             });
 
@@ -208,6 +209,20 @@ public static class DevDataSeeder
             // requires the (tenant_id, user_id) row in user_tenant to already exist.
             await dbContext.SaveChangesAsync();
         }
+
+        // Platform bootstrap is automatic only in development, or explicitly requested
+        // by the operator's seed configuration. Ordinary production seeding never elevates it.
+        if ((environment.IsDevelopment() || configuration.GetValue<bool>("Seed:AdminIsAuroraAdmin")) && !user.IsAuroraAdmin)
+        {
+            user.IsAuroraAdmin = true;
+            var result = await userManager.UpdateAsync(user);
+            if (!result.Succeeded) throw new InvalidOperationException("Could not provision the configured AuroraAdmin.");
+        }
+        await dbContext.Database.ExecuteSqlRawAsync("""
+            INSERT INTO user_product(tenant_id,user_id,product_code,is_allowed)
+            SELECT {0},{1},code,true FROM product WHERE code IN ('aurora','freightops','hub')
+            ON CONFLICT(tenant_id,user_id,product_code) DO NOTHING;
+            """,DevTenantId,user.Id);
 
         foreach (var roleName in AdminRoles)
         {

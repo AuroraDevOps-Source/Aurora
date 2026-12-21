@@ -60,7 +60,11 @@ builder.Services.AddSingleton(new NpgsqlDataSourceBuilder(connectionString).Buil
 
 // --- Tenancy plumbing ---
 builder.Services.AddHttpContextAccessor();
-builder.Services.AddScoped<ITenantContext, HttpTenantContext>();
+builder.Services.AddScoped<ConversionWorkerIdentity>();
+builder.Services.AddScoped<ITenantContext>(sp =>
+    sp.GetRequiredService<ConversionWorkerIdentity>().Identity ?? new HttpTenantContext(sp.GetRequiredService<IHttpContextAccessor>()));
+builder.Services.AddSingleton<PdfConversionJobs>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<PdfConversionJobs>());
 builder.Services.AddScoped<TenantConnectionInterceptor>();
 builder.Services.AddScoped<NpgsqlConnectionFactory>();
 
@@ -104,6 +108,13 @@ builder.Services.AddAuthentication(options =>
     options.Cookie.SameSite = allowEmbeddedLogin ? SameSiteMode.None : SameSiteMode.Lax;
     options.ExpireTimeSpan = TimeSpan.FromHours(8);
     options.SlidingExpiration = false;
+    // Reject pre-reset sign-in cookies before they can obtain another authorization code.
+    options.Events.OnValidatePrincipal = async context =>
+    {
+        var signIn = context.HttpContext.RequestServices.GetRequiredService<SignInManager<ApplicationUser>>();
+        if (await signIn.ValidateSecurityStampAsync(context.Principal) is null)
+            context.RejectPrincipal();
+    };
     // API, not a browsable site — a 302 to a login page makes no sense here.
     options.Events.OnRedirectToLogin = context =>
     {
@@ -138,7 +149,7 @@ builder.Services.AddOpenIddict()
         options.RegisterScopes(Scopes.OpenId, Scopes.Profile, Scopes.Roles, Scopes.OfflineAccess);
 
         options.SetAccessTokenLifetime(
-            TimeSpan.FromMinutes(builder.Configuration.GetValue("Auth:AccessTokenMinutes", 12)));
+            TimeSpan.FromMinutes(builder.Configuration.GetValue("Auth:AccessTokenMinutes", 5)));
         options.SetRefreshTokenLifetime(TimeSpan.FromDays(14));
 
         if (builder.Environment.IsDevelopment())
@@ -178,6 +189,7 @@ builder.Services.AddOpenIddict()
     .AddValidation(options =>
     {
         options.UseLocalServer();
+        options.AddAudiences("aurora-api", DirectoryIdentity.Audience);
         options.UseAspNetCore();
     });
 
@@ -226,15 +238,25 @@ builder.Services.AddHostedService<IntegrationSyncWorker>();
 builder.Services.AddScoped<Aurora.Modules.Routing.IExternalWorkspaceReset>(sp => sp.GetRequiredService<Aurora.Integrations.Nova.FirebirdRoutingSource>());
 builder.Services.AddScoped<NovaUserConnections>();
 builder.Services.AddScoped<AdminUsers>();
+builder.Services.AddScoped<DirectoryTenants>();
+builder.Services.AddScoped<PersonalApplications>();
 builder.Services.AddHttpClient<IInvitationEmail, ResendInvitationEmail>(client => client.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddScoped<TenantSettingsService>();
 builder.Services.AddScoped<OrderImportHistoryStore>();
 builder.Services.AddScoped<OrderDocumentConversion>();
+builder.Services.AddScoped<FreightOpsDocumentGateway>();
+builder.Services.AddHttpClient("WestDelivery", client => client.Timeout = TimeSpan.FromMinutes(2))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Services.AddHttpClient("FreightOpsDocuments").ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddScoped<DocumentMappingStore>();
 builder.Services.AddScoped<AppLog>();
 builder.Services.AddScoped<Microsoft.Extensions.Options.IOptions<Aurora.Integrations.Nova.FirebirdRoutingOptions>>(sp =>
 {
     var context=sp.GetRequiredService<IHttpContextAccessor>().HttpContext;
     var options=context?.Items[NovaUserConnections.ItemsKey] as Aurora.Integrations.Nova.FirebirdRoutingOptions;
+    if (options is { Enabled: true })
+        options.ThirdPartyPayTypeOnImport = sp.GetRequiredService<IConfiguration>()
+            .GetValue<bool>($"DocumentConversion:Tenants:{options.TenantId:D}:ThirdPartyPayTypeOnImport");
     return Microsoft.Extensions.Options.Options.Create(options ?? new Aurora.Integrations.Nova.FirebirdRoutingOptions());
 });
 builder.Services.AddScoped<Aurora.Modules.Routing.TmsStore>();
@@ -242,6 +264,7 @@ builder.Services.AddScoped<Aurora.Modules.Routing.FreightWorkflowStore>();
 builder.Services.AddScoped<Aurora.Modules.Routing.TerminalStore>();
 builder.Services.AddScoped<Aurora.Modules.Routing.WorkspaceResetStore>();
 builder.Services.AddScoped<Aurora.Modules.Routing.CustomerStore>();
+builder.Services.AddScoped<Aurora.Modules.Routing.DockHoursStore>();
 builder.Services.Configure<PtvSettings>(builder.Configuration.GetSection(PtvSettings.SectionName));
 builder.Services.AddHttpClient<Aurora.Modules.Routing.MasterAddressLookup>(client => client.Timeout = TimeSpan.FromSeconds(12));
 builder.Services.AddHttpClient("PtvRoadRouting", client => client.Timeout = TimeSpan.FromSeconds(60));
@@ -331,12 +354,16 @@ loggedApi.MapNovaLaunch();
 loggedApi.MapNovaApiLaunch();
 loggedApi.MapAccountPasswordEndpoints();
 loggedApi.MapAdminUserEndpoints();
+loggedApi.MapDirectoryTenantEndpoints();
+loggedApi.MapPersonalApplicationEndpoints();
+loggedApi.MapUpdateNoticeEndpoints();
 loggedApi.MapTenantSettingsEndpoints();
 loggedApi.MapAppLogEndpoints();
 loggedApi.MapLauncherEndpoints();
 loggedApi.MapRoutingEndpoints();
 loggedApi.MapOrderWorkspaceEndpoints();
 loggedApi.MapImportedOrderEndpoints();
+loggedApi.MapFreightOpsDocuments();
 loggedApi.MapTmsEndpoints();
 loggedApi.MapSynchronizationEndpoints();
 loggedApi.MapWorkspaceResetEndpoints();

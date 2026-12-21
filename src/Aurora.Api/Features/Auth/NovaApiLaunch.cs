@@ -37,7 +37,7 @@ public static class NovaApiLaunch
             origin.Scheme!="https" || origin.AbsolutePath!="/" || origin.UserInfo!="" || origin.Query!="" || origin.Fragment!="")
             return Results.StatusCode(503);
         var user=await users.FindByNameAsync(input.UserName.Trim());
-        if(user is null) return Results.Unauthorized();
+        if(user is null || !user.IsActive) return Results.Unauthorized();
         await using var db=await factory.OpenConnectionAsync(ct);
         var account=await db.QuerySingleOrDefaultAsync<Account>(new CommandDefinition(
             "SELECT * FROM nova_api_account(@Id)",new{user.Id},cancellationToken:ct));
@@ -67,7 +67,7 @@ public static class NovaApiLaunch
             "SELECT * FROM nova_api_consume(@hash)",new{hash=NovaLaunch.TicketHash(input.Code)},cancellationToken:ct));
         if(code is null) return Results.Unauthorized();
         var user=await users.FindByIdAsync(code.UserId.ToString());
-        if(user is null || !await signIn.CanSignInAsync(user) || await users.IsLockedOutAsync(user) ||
+        if(user is null || !user.IsActive || user.InvitationPending || !await signIn.CanSignInAsync(user) || await users.IsLockedOutAsync(user) ||
             await users.GetTwoFactorEnabledAsync(user) || await users.GetSecurityStampAsync(user)!=code.SecurityStamp)
             return Results.Unauthorized();
         var account=await db.QuerySingleOrDefaultAsync<Account>(new CommandDefinition(

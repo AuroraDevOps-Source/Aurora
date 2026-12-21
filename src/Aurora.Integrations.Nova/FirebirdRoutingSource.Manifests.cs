@@ -37,9 +37,13 @@ public sealed partial class FirebirdRoutingSource
         await tx.RollbackAsync(ct);
         return detail;
     }
-    public async Task<NovaManifestList> ReadManifests(DateOnly? from, DateOnly? to, int? status, bool allDates, CancellationToken ct, bool manifestDates = false, long? manifestId = null)
+    public async Task<NovaManifestList> ReadManifests(DateOnly? from, DateOnly? to, int? status, bool allDates, CancellationToken ct, bool manifestDates = false, long? manifestId = null, string? search = null)
     {
         RequireEnabled();
+        search=search?.Trim();
+        if(search?.Length>100)throw new FormatException("Manifest searches must be 100 characters or fewer.");
+        // A search must find manifests outside the list's initial date window.
+        if(!string.IsNullOrEmpty(search)){from=to=null;allDates=true;}
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.FindSystemTimeZoneById(Options.TimeZoneId)).DateTime);
         if (!allDates) { from ??= today; to ??= today; }
         if (from > to) throw new FormatException("The end date must be on or after the start date.");
@@ -48,6 +52,11 @@ public sealed partial class FirebirdRoutingSource
         var conditions = new List<string> { "h.PB_TYPE='M'", "h.PB_DT_CANC IS NULL" };
         var args = new DynamicParameters();
         if(manifestId is {} id){conditions.Add("h.PB_ID=@ManifestId");args.Add("ManifestId",id);}
+        if(!string.IsNullOrEmpty(search))
+        {
+            conditions.Add("(CAST(h.PB_ID AS VARCHAR(30)) CONTAINING @Search OR h.PB_LOCATION CONTAINING @Search OR tr.EH_UNIT_ID CONTAINING @Search OR dr.EH_UNIT_ID CONTAINING @Search)");
+            args.Add("Search",search);
+        }
         var dateColumn = manifestDates ? "h.PB_MFST_DATE" : "h.PB_DT_ENT";
         if (from is {} first) { conditions.Add(dateColumn+">=@First"); args.Add("First", first.ToDateTime(TimeOnly.MinValue)); }
         if (to is {} last) { conditions.Add(dateColumn+"<@EndExclusive"); args.Add("EndExclusive", last.ToDateTime(TimeOnly.MinValue).AddDays(1)); }
@@ -89,9 +98,9 @@ public sealed partial class FirebirdRoutingSource
     public async Task<NovaManifestOrder[]> ReadManifestOrders(long id, CancellationToken ct)
     {
         await using var db = await Open(ct);
-        return (await db.QueryAsync<NovaManifestOrder>(new CommandDefinition("""
+        var orders = (await db.QueryAsync<NovaManifestOrder>(new CommandDefinition("""
             SELECT h.PB_ID AS Id, COALESCE(CAST(NULLIF(h.PBNUM,0) AS VARCHAR(30)), 'FB-' || CAST(h.PB_ID AS VARCHAR(30))) AS Pro,
-                link.OSM_SEQUENCE AS Sequence, TRIM(s.OPS_NAME) AS Customer,
+                link.OSM_SEQUENCE AS Sequence, TRIM(s.OPS_NAME) AS Customer, s.OPS_STOP_ID AS NativeStopId,
                 TRIM(s.OPS_ADDR1) AS Address, TRIM(s.OPS_CITY) AS City,
                 TRIM(s.OPS_STATE) AS State, TRIM(s.OPS_ZIP) AS PostalCode,
                 s.OPS_LATITUDE AS Latitude, s.OPS_LONGITUDE AS Longitude,
@@ -107,5 +116,52 @@ public sealed partial class FirebirdRoutingSource
             WHERE manifest.PB_TYPE='M' AND manifest.PB_ID=@id AND manifest.PB_DT_CANC IS NULL
             ORDER BY route.OPS_STOP_NUMBER,link.OSM_SEQUENCE
             """, new { id }, cancellationToken:ct))).ToArray();
+        if (orders.Length == 0) return orders;
+        var reference = await db.ExecuteScalarAsync<string?>(new CommandDefinition(
+            "SELECT TRIM(PB_EXTERNAL_REF) FROM OPS_HEADER WHERE PB_ID=@id AND PB_TYPE='M' AND PB_DT_CANC IS NULL", new { id }, cancellationToken: ct));
+        if (reference?.StartsWith("aurora:", StringComparison.Ordinal) != true) return orders;
+        await using var local = await factory.OpenConnectionAsync(ct);
+        var saved = await local.QuerySingleOrDefaultAsync<SavedManifestSchedule>(new CommandDefinition("""
+            SELECT m.draft_id AS DraftId,m.data::text AS RouteJson,d.request::text AS RequestJson
+            FROM aurora_manifest m JOIN aurora_planning_draft d ON d.tenant_id=m.tenant_id AND d.id=m.draft_id
+            WHERE m.tenant_id=@TenantId AND m.number=@number AND m.deleted_at IS NULL
+                AND d.request->'reporting'->>'firebirdSource'=@SourceKey
+            """, new { tenant.TenantId, number=id.ToString(System.Globalization.CultureInfo.InvariantCulture), Options.SourceKey }, cancellationToken: ct));
+        if (saved is not null)
+        {
+            var route = System.Text.Json.JsonSerializer.Deserialize<RouteSummaryDto>(saved.RouteJson);
+            // Equipment-type plans have no assigned truck. The saved route retains the
+            // identity used when exporting to Nova, even after a truck is assigned.
+            if (route is not null && reference == ExportKey(tenant.TenantId, saved.DraftId, route.Vehicle))
+                ApplyManifestSchedule(orders, route, saved.RequestJson, TimeZoneInfo.FindSystemTimeZoneById(Options.TimeZoneId));
+        }
+        return orders;
+    }
+
+    private sealed class SavedManifestSchedule
+    {
+        public Guid DraftId { get; set; }
+        public string RouteJson { get; set; } = "{}";
+        public string RequestJson { get; set; } = "{}";
+    }
+
+    public static void ApplyManifestSchedule(NovaManifestOrder[] orders, RouteSummaryDto route, string requestJson, TimeZoneInfo zone)
+    {
+        var root = RoutingInput.Parse(requestJson);
+        var planned = Ordered(route).ToArray();
+        // A changed membership or sequence invalidates the saved schedule for the whole route.
+        if (orders.Length != planned.Length) return;
+        for (var i = 0; i < orders.Length; i++)
+        {
+            var native = Native(root, planned[i].ProNumber);
+            if (orders[i].Id != native.Order || orders[i].NativeStopId != native.Stop || orders[i].Sequence != i + 1) return;
+        }
+        DateTimeOffset? Local(DateTimeOffset? value) => value is {} time ? TimeZoneInfo.ConvertTime(time, zone) : null;
+        for (var i = 0; i < orders.Length; i++)
+        {
+            orders[i].PlannedArrival = Local(planned[i].Arrival);
+            orders[i].PlannedDeparture = Local(planned[i].Departure);
+            orders[i].PlannedRouteDeparture = Local(route.Departure);
+        }
     }
 }

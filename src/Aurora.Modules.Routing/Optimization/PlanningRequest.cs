@@ -29,7 +29,7 @@ public static class PlanningRequest
                     .SelectMany(a => RoutingInput.Items(a["tasks"]))
                     .Where(t => RoutingInput.Text(t["type"]) is "DELIVERY" or "PICKUP")
                     .Select(t => RoutingInput.Text(t["orderId"])!).Distinct()
-                    .Where(orderId => orders.ContainsKey(orderId) && PlanOrderDecisions.Get(root, orderId) == "").ToList();
+                    .Where(orderId => orders.ContainsKey(orderId) && PlanOrderDecisions.Get(root, orderId) == "" && PlanningEligibility.Issue(root,orderId) is null).ToList();
                 if (assigned.Count == 0) continue;
                 if (!vehicles.TryGetValue(id, out var vehicle)) throw new FormatException($"Truck {id} has protected assignments. Restore it or turn off Keep assignments.");
                 // Random category avoids collision with imported customer categories.

@@ -52,12 +52,6 @@ else
             return;
         }
 
-        if (!product.HasAccess)
-        {
-            _error = $"You do not have access to {product.Name}. Ask an administrator to grant you a role.";
-            return;
-        }
-
         if (string.IsNullOrWhiteSpace(product.Url))
         {
             _error = ProductCode == ProductWorkspace.Nova

@@ -1,0 +1,22 @@
+@page "/account/apps"
+@attribute [Authorize]
+@inject HttpClient Http
+@inject NavigationManager Navigation
+<PageTitle>My apps - Aurora</PageTitle>
+<main class="pa-4"><section class="planning-card"><h1>My apps</h1>
+<p>Turn your assigned apps on or off for this company. Your account settings remain available.</p>
+@if(_error is not null){<p role="alert">@_error</p>}
+@if(_apps is null){<p>Loading applications...</p>}
+else{<fieldset disabled="@_busy">@foreach(var app in _apps){<p><label><input type="checkbox" checked="@(app.IsAllowed && app.IsEnabled)" disabled="@(!app.IsAllowed)" @onchange="e=>Save(app.Code,(bool)e.Value!)" /> @Name(app.Code) @if(!app.IsAllowed){<span>(ask your administrator for access)</span>}</label></p>}</fieldset>}
+</section></main>
+@code {
+    UserAppAccess[]? _apps;bool _busy;string? _error;
+    static string Name(string code)=>code switch{"aurora"=>"Aurora","freightops"=>"FreightOps",_=>"Integration Hub"};
+    protected override async Task OnInitializedAsync(){try{_apps=await Http.GetFromJsonAsync<UserAppAccess[]>("api/v1/me/apps");}catch(Exception){_error="Could not load your applications.";}}
+    async Task Save(string code,bool enabled)
+    {
+        if(_busy)return;_busy=true;_error=null;
+        try{using var response=await Http.PutAsJsonAsync($"api/v1/me/apps/{code}",new MyAppSetting(enabled));await ApiResponse.Check(response);Navigation.NavigateTo("/account/apps",forceLoad:true);}
+        catch(Exception ex){_error=ex.Message;_busy=false;}
+    }
+}

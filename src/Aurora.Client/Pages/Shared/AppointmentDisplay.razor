@@ -3,6 +3,15 @@
 {
     <span class="appointment-empty">Not provided</span>
 }
+else if (Appointment.RoutingIssue is {} issue)
+{
+    <strong class="appointment-required-badge">Awaiting appointment</strong>
+    <small>@issue</small>
+}
+else if (Appointment.Source=="Dock hours")
+{
+    <small class="appointment-state enforced">Unloading must finish within receiving hours.</small>
+}
 else if (Compact)
 {
     @foreach (var window in Appointment.Windows)
@@ -18,9 +27,10 @@ else
         @if (window.LatestEnd is not null) { <div>Finish by @Time(window.LatestEnd)</div> }
     }
     <small class="appointment-state @(Appointment.Enforced ? "enforced" : "informational")">
-        @(Appointment.Source == "PTV time slots" ? "Delivery time window" : Appointment.Confirmed == true ? "Confirmed · scheduling constraint" : Appointment.Confirmed == false ? "Unconfirmed · informational" : "Confirmation not provided · informational")
+        @(Appointment.Source is "PTV time slots" or "Dock hours" ? "Delivery time window" : Appointment.Confirmed == true ? "Confirmed · scheduling constraint" : Appointment.Confirmed == false ? "Unconfirmed · informational" : "Confirmation not provided · informational")
     </small>
 }
+@if(Appointment?.DockHours is {} dock){<DockHoursDisplay Info="@dock" Compact="@Compact" />}
 
 @code {
     [Parameter] public bool Compact { get; set; }

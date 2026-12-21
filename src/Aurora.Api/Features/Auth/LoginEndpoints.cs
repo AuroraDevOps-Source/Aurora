@@ -1,3 +1,4 @@
+using Aurora.Contracts;
 using Aurora.Infrastructure.Entities;
 using Aurora.Infrastructure.Data;
 using Dapper;
@@ -23,40 +24,45 @@ public static class LoginEndpoints
             HttpContext context) =>
         {
             var user = await userManager.FindByNameAsync(request.UserName);
-            if (user is null)
+            if (user is null || !user.IsActive)
             {
                 return Results.Unauthorized();
             }
 
             context.Items[AppLog.ActorKey] = new AppLog.Actor(user.Id, user.UserName ?? "Unknown user");
 
-            var result = await signInManager.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
+            if (user.InvitationPending)
+            {
+                if (request.InvitationToken is null || request.NewPassword is null)
+                    return Results.Unauthorized();
+                var activation = await FirstLogin.Complete(userManager,user,request.Password,request.InvitationToken,request.NewPassword);
+                if (!activation.Succeeded)
+                    return Results.BadRequest(new ApiErrorDto(string.Join(" ",activation.Errors.Select(e=>e.Description))));
+            }
+            else if (request.InvitationToken is not null) return Results.BadRequest(new ApiErrorDto("This invitation is no longer active. Sign in with your own password."));
+            var result = await signInManager.CheckPasswordSignInAsync(user, request.InvitationToken is null ? request.Password : request.NewPassword!, lockoutOnFailure: true);
             if (!result.Succeeded)
             {
                 return Results.Unauthorized();
             }
 
-            if (user.AuroraUser)
             {
                 context.Response.Headers.CacheControl = "no-store";
                 context.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, user.Id.ToString())], "Password"));
                 await using var db = await connections.OpenConnectionAsync(context.RequestAborted);
-                if (request.TenantId is not {} selected)
+                var choices=(await db.QueryAsync<LoginTenant>("SELECT * FROM public.aurora_login_tenants()")).ToArray();
+                if(choices.Length==0)return Results.Unauthorized();
+                var selected=request.TenantId ?? (choices.Length==1?choices[0].Id:(Guid?)null);
+                if (selected is null)
                 {
                     await context.SignOutAsync(IdentityConstants.ApplicationScheme);
-                    var tenants = await db.QueryAsync<LoginTenant>("SELECT * FROM public.aurora_login_tenants()");
-                    return Results.Json(tenants, statusCode: StatusCodes.Status202Accepted);
+                    return Results.Json(choices, statusCode: StatusCodes.Status202Accepted);
                 }
                 if (!await db.ExecuteScalarAsync<bool>("SELECT public.aurora_select_login_tenant(@selected)", new { selected }))
                     return Results.BadRequest();
                 var properties = new AuthenticationProperties();
-                properties.Items["selected_tenant"] = selected.ToString();
+                properties.Items["selected_tenant"] = selected.Value.ToString();
                 await signInManager.SignInAsync(user, properties);
-            }
-            else
-            {
-                if (request.TenantId.HasValue) return Results.BadRequest();
-                await signInManager.SignInAsync(user, isPersistent: false);
             }
             return Results.Ok();
         }).AllowAnonymous();
@@ -86,5 +92,5 @@ public static class LoginEndpoints
     }
 }
 
-public sealed record LoginRequest(string UserName, string Password, Guid? TenantId = null);
+public sealed record LoginRequest(string UserName, string Password, Guid? TenantId = null, string? InvitationToken = null, string? NewPassword = null);
 public sealed record LoginTenant(Guid Id, string Name);

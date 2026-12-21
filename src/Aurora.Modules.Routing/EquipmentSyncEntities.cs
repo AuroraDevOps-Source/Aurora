@@ -39,8 +39,9 @@ internal static class EquipmentSyncEntities
         if(unit.UseForRouting&&type.PowerOnly)throw new FormatException("Choose a complete powered equipment configuration.");
         await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO routing_equipment_type(tenant_id,code,data) VALUES(@tenantId,@Code,CAST(@json AS jsonb))
-            ON CONFLICT(tenant_id,code) DO UPDATE SET data=excluded.data,revision=routing_equipment_type.revision+1,updated_utc=now()
-            """,new{tenantId,type.Code,json=JsonSerializer.Serialize(type)},tx,cancellationToken:ct));
+            ON CONFLICT(tenant_id,code) DO UPDATE SET data=excluded.data,revision=routing_equipment_type.revision+1,updated_utc=now(),
+              deleted_at=CASE WHEN @deleted THEN routing_equipment_type.deleted_at ELSE NULL END
+            """,new{tenantId,type.Code,json=JsonSerializer.Serialize(type),deleted},tx,cancellationToken:ct));
         var sql=localId is null?"""
             INSERT INTO routing_equipment_unit(tenant_id,id,type_code,data,deleted_at)
             VALUES(@tenantId,@Id,@TypeCode,CAST(@json AS jsonb),CASE WHEN @deleted THEN now() END) RETURNING revision

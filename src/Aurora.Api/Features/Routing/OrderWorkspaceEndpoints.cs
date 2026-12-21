@@ -10,6 +10,14 @@ public static class OrderWorkspaceEndpoints
     public static void MapOrderWorkspaceEndpoints(this IEndpointRouteBuilder app)
     {
         var group=app.MapGroup("/api/v1/aurora").RequireAuthorization().AddEndpointFilter<LocalWorkspaceFilter>();
+        group.MapGet("/customers/{code}/dock-hours", (string code,IPlanningDataSource source,DockHoursStore store,CustomerStore customers,CancellationToken ct)=>Guard(async()=>{
+            await RequireDockCustomer(code,source,customers,ct);
+            return Results.Ok(await store.Read(source.DockHoursSourceKey,code,ct));
+        }));
+        group.MapPut("/customers/{code}/dock-hours", (string code,CustomerDockHours input,IPlanningDataSource source,DockHoursStore store,CustomerStore customers,CancellationToken ct)=>Guard(async()=>{
+            await RequireDockCustomer(code,source,customers,ct);
+            return Results.Ok(await store.Save(source,code,input,ct));
+        }));
         group.MapGet("/firebird/manifests/{id:long}", (long id,FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>{
             var result=await source.ReadManifests(null,null,null,true,ct,manifestId:id);
             return result.Manifests.SingleOrDefault() is {} manifest ? Results.Ok(manifest) : Results.NotFound(new ApiErrorDto("Manifest no longer exists."));
@@ -43,15 +51,31 @@ public static class OrderWorkspaceEndpoints
         group.MapPost("/firebird/orders/import/preflight", (string[] workTypes)=>Results.NoContent());
         group.MapPost("/firebird/orders/import", (OrderDocumentDraft draft,FirebirdRoutingSource source,TmsStore store,
             Aurora.Infrastructure.Data.NpgsqlConnectionFactory factory,Aurora.Infrastructure.Tenancy.ITenantContext tenant,
-            NovaUserConnections connections,OrderImportHistoryStore history,CancellationToken ct)=>Guard(async()=>{
+            NovaUserConnections connections,OrderImportHistoryStore history,ILogger<FirebirdRoutingSource> logger,CancellationToken ct)=>history.TrackCreation(draft, () => Guard(async()=>{
+            if(draft.ExtractionError is not null)throw new FormatException("Extract the failed shipment again before creating its order.");
+            if (string.IsNullOrWhiteSpace(draft.BillOfLading)) throw new FormatException("Enter a BOL number before creating this order.");
+            if (draft.MappingQuestions is {Length:>0}) throw new FormatException("Answer the document mapping questions before creating this order.");
             await history.Validate(draft.ImportId,ct);
-            var pro=OrderDocumentDraft.SplitTag(string.IsNullOrWhiteSpace(draft.TagNumber)?draft.Order.Id:draft.TagNumber).Pro;
-            if((await OrderImportChecks.Existing([pro],store,factory,tenant,connections,ct)).Length>0)
-                return Results.Conflict(new ApiErrorDto($"PRO {pro} already exists in Aurora or Nova. No order was created."));
-            var saved=await source.ImportDocument(draft,ct);
-            await history.RecordCreated(draft.ImportId,pro);
+            var tag=string.IsNullOrWhiteSpace(draft.TagNumber)?draft.Order.Id:draft.TagNumber;
+            var pro=string.IsNullOrWhiteSpace(tag)?"":OrderDocumentDraft.SplitTag(tag).Pro;
+            if(pro.Length>0 && (await OrderImportChecks.Existing([pro],store,factory,tenant,connections,ct)).Length>0)
+                return Results.Conflict(DuplicateImportPro.For(pro));
+            NovaRecordDocument saved;
+            try { saved=await source.ImportDocument(draft,ct); }
+            catch(DuplicateProException) when(pro.Length>0){return Results.Conflict(DuplicateImportPro.For(pro));}
+            catch(FirebirdSql.Data.FirebirdClient.FbException ex)
+            {
+                if(pro.Length>0 && ex.Errors.Cast<FirebirdSql.Data.FirebirdClient.FbError>().Any(e=>e.Number is 335544665 or 335544349)
+                   && (await OrderImportChecks.Existing([pro],store,factory,tenant,connections,ct)).Length>0)
+                    return Results.Conflict(DuplicateImportPro.For(pro));
+                logger.LogWarning("Nova order import {ImportId} PRO {Pro} failed with Firebird code {Code}, SQL state {State}",draft.ImportId,pro,ex.ErrorCode,ex.SQLSTATE);
+                if(ex.SQLSTATE?.StartsWith("22",StringComparison.Ordinal)==true || ex.SQLSTATE?.StartsWith("23",StringComparison.Ordinal)==true)
+                    return Results.UnprocessableEntity(new ApiErrorDto($"Nova rejected a field or database constraint on PRO {pro} (code {ex.ErrorCode}). Review this order."));
+                throw;
+            }
+            await history.RecordCreated(draft.ImportId,saved.OrderKey());
             return Results.Ok(saved);
-        }));
+        })));
         group.MapGet("/firebird/records/{kind}/new", (string kind,FirebirdRoutingSource source)=>Guard(()=>Task.FromResult<IResult>(Results.Ok(source.NewRecord(kind)))));
         group.MapPost("/firebird/records/{kind}", (string kind,NovaRecordEdit input,FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>Results.Ok(await source.CreateRecord(kind,input,ct))));
         group.MapGet("/firebird/masters/{kind}", (string kind,string? search,int? page,FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>Results.Ok(await source.ReadMasters(kind,search,page??0,ct))));
@@ -59,14 +83,18 @@ public static class OrderWorkspaceEndpoints
         group.MapPut("/firebird/masters/{kind}/{id}", (string kind,string id,NovaMasterEdit input,FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>Results.Ok(await source.SaveMaster(kind,id,input,ct))));
         group.MapGet("/firebird/equipment/{id:long}/routing-profile", (long id,FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>Results.Ok(await source.ReadEquipmentProfile(id,ct))));
         group.MapGet("/firebird/equipment-types", (FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>Results.Ok(await source.ReadEquipmentTypes(ct))));
+        group.MapPost("/firebird/equipment-types", (EquipmentTypeTemplate input,FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>Results.Ok(await source.SaveEquipmentType(input,true,ct))));
+        group.MapPut("/firebird/equipment-types", (EquipmentTypeTemplate input,FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>Results.Ok(await source.SaveEquipmentType(input,false,ct))));
+        group.MapDelete("/firebird/equipment-types", (string code,long revision,HttpContext context,FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>{await source.DeleteEquipmentType(code,revision,ct);context.Items[AppLog.ReferencesKey]="Equipment type "+AppLog.SafeDetail(code);return Results.NoContent();}))
+            .RequireAuthorization(p=>p.RequireRole("aurora:Admin","aurora:PowerUser"));
         group.MapPut("/firebird/equipment/{id:long}/routing-profile", (long id,EquipmentRoutingProfileEdit input,FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>Results.Ok(await source.SaveEquipmentProfile(id,input,ct))));
         group.MapGet("/firebird/record-options", (FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>Results.Ok(await source.RecordOptions(ct))));
         group.MapGet("/firebird/orders/{id:long}/routing", (long id,FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>Results.Ok(await source.ReadOrderRouting(id,ct))));
         group.MapPut("/firebird/orders/{id:long}/routing", (long id,NovaOrderRoutingEdit input,FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>Results.Ok(await source.SaveOrderRouting(id,input,ct))));
-        group.MapGet("/firebird/records/{kind}", (string kind,string? search,int? page,string? terminal,int? status,bool? readyOnly,bool? unknownTerminal,FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>Results.Ok(await source.RecordList(kind,search,page??0,ct,terminal,status,readyOnly??false,unknownTerminal??false))));
+        group.MapGet("/firebird/records/{kind}", (string kind,string? search,int? page,string? terminal,int? status,bool? readyOnly,bool? unknownTerminal,string? workQueue,FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>Results.Ok(await source.RecordList(kind,search,page??0,ct,terminal,status,readyOnly??false,unknownTerminal??false,workQueue))));
         group.MapGet("/firebird/records/{kind}/{id:long}", (string kind,long id,FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>Results.Ok(await source.ReadRecord(kind,id,ct))));
         group.MapPut("/firebird/records/{kind}/{id:long}", (string kind,long id,NovaRecordEdit input,FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>Results.Ok(await source.SaveRecord(kind,id,input,ct))));
-        group.MapGet("/firebird/manifests", (DateOnly? from, DateOnly? to, int? status, bool? allDates, bool? manifestDates, FirebirdRoutingSource source, CancellationToken ct) => Guard(async () => Results.Ok(await source.ReadManifests(from,to,status,allDates ?? false,ct,manifestDates ?? false))));
+        group.MapGet("/firebird/manifests", (DateOnly? from, DateOnly? to, int? status, bool? allDates, bool? manifestDates, string? search, FirebirdRoutingSource source, CancellationToken ct) => Guard(async () => Results.Ok(await source.ReadManifests(from,to,status,allDates ?? false,ct,manifestDates ?? false,search:search))));
         group.MapPost("/firebird/manifests", (NovaManifestCreate input,FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>Results.Ok(await source.CreateManifest(input,ct))));
         group.MapPut("/firebird/manifests/{id:long}/notes", (long id,NovaManifestNotesEdit input,HttpContext context,FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>Results.Ok(await source.SaveManifestNotes(id,input,context.User.Identity?.Name ?? "Aurora",ct))));
         group.MapGet("/firebird/manifests/{id:long}/dispatch", (long id,FirebirdRoutingSource source,CancellationToken ct)=>Guard(async()=>Results.Ok(await source.ReadDispatch(id,ct))));
@@ -97,6 +125,11 @@ public static class OrderWorkspaceEndpoints
             var result=await sessions.Completed(input.SessionId,id,context.User,ct);
             return Results.Ok(await store.Finish(id,input.SessionId,PlanningSessions.Owner(context.User),result,ct,input.Vehicles,await sessions.CompletedRequest(input.SessionId,id,context.User,ct)));
         }));
+    }
+    private static async Task RequireDockCustomer(string code,IPlanningDataSource source,CustomerStore customers,CancellationToken ct)
+    {
+        if(source is FirebirdRoutingSource native) { await native.ReadMaster("customers",code,ct); return; }
+        if(!(await customers.List(ct)).Any(c=>c.Code.Equals(code,StringComparison.OrdinalIgnoreCase))) throw new KeyNotFoundException("Customer no longer exists.");
     }
     internal static async Task<IResult> Guard(Func<Task<IResult>> action)
     {

@@ -7,6 +7,14 @@ using System.Text.Json.Nodes;
 var count = 0;
 void Check(bool value, string name) { if (!value) throw new Exception("FAIL: " + name); Console.WriteLine("PASS: " + name); count++; }
 void Reject(Action action, string name) { try { action(); } catch (FormatException) { Check(true, name); return; } throw new Exception("FAIL: " + name); }
+foreach(var workType in new[]{"Delivery","Pickup"})
+{
+    var holdSource=Guid.NewGuid();var holdTenant=Guid.NewGuid();var holdTerminal=new TerminalDto{Code="HOLD",Latitude=40,Longitude=-80};
+    var held=new TmsOrder{Id="HOLD-1",SourceId=holdSource,TerminalCode="HOLD",Customer="Test",WorkType=workType,Hold=true};
+    Reject(()=>LocalPlanningSnapshot.Build(holdTenant,holdSource,holdTerminal,[held],DateTimeOffset.UtcNow),workType+" on Hold cannot enter an optimization snapshot");
+    held.Hold=false;
+    Check(OrderWorkspace.OrderIds(LocalPlanningSnapshot.Build(holdTenant,holdSource,holdTerminal,[held],DateTimeOffset.UtcNow)).Contains(held.Id),"Clearing Hold restores "+workType+" to planning");
+}
 Check(NovaOrderSearch.NativeId("FB-11404") == 11404, "displayed fallback order ID is searchable");
 Check(NovaOrderSearch.NativeId(" fb11404 ") == 11404, "fallback order search accepts case, spaces and omitted hyphen");
 Check(new string?[] { null, "", "FB-", "FB--1", "FB-0", "FB-999999999999999999999", "FB trucking", "11404" }.All(s => NovaOrderSearch.NativeId(s) is null), "ordinary text and invalid aliases do not become native IDs");
@@ -618,4 +626,6 @@ var metadata=ManifestNotes.WithTripUntil(ManifestNotes.SetPlanningLock(ManifestN
 metadata=ManifestNotes.Write(metadata,"Changed note");
 Check(ManifestNotes.TripUntil(metadata)==new DateOnly(2030,1,3)&&ManifestNotes.Consolidation(metadata)?.Held==true&&ManifestNotes.OptimizationLocked(metadata)&&ManifestNotes.Read(metadata)=="Changed note","note edits preserve trip reservation and consolidation metadata");
 EquipmentTypeChecks.Run(Check);
+TypePlanningChecks.Run(Check,Reject);
+TerminalLegChecks.Run(Check,Reject);
 Console.WriteLine($"{count} routing checks passed including scoped manual additions and equipment profiles.");

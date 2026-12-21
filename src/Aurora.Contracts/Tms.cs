@@ -3,13 +3,16 @@ namespace Aurora.Contracts;
 public sealed class TmsOrder
 {
     public string WorkType {get;set;}="Delivery";
+    public bool Hold {get;set;}
+    public bool Hot {get;set;}
+    public bool AppointmentRequired {get;set;}
     public long? NativeOrderId {get;set;}
 
     public Guid SourceId { get; set; }
     public string Id { get; set; } = "";
     public Guid? TerminalId { get; set; }
     public string? TerminalCode { get; set; }
-    // Nova orders route to their consignee; legacy delivery-terminal metadata is not a destination.
+    // Nova orders use ReceivingTerminal for the next linehaul leg, then the consignee at destination.
     public bool UseConsigneeAddress { get; set; }
     public string? ReceivingTerminal { get; set; }
     public Guid? CustomerId { get; set; }

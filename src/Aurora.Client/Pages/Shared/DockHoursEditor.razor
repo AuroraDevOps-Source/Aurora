@@ -1,0 +1,102 @@
+@inject HttpClient Http
+<fieldset class="edit-group dock-hours-editor" disabled="@_busy">
+    <legend>Dock hours</legend>
+    <p>Set receiving hours for each delivery address. A day with no windows is closed. Locations without a saved schedule have no additional dock-hour restriction.</p>
+    @if(_error is not null){<p class="alert" role="alert">@_error</p>}
+    @if(_settings is {} settings)
+    {
+        @foreach(var location in settings.Locations)
+        {
+            <section class="dock-location" @key="location">
+                <div class="master-fields">
+                    <label class="field">Delivery address<input @bind="location.Address.Address" maxlength="200" /></label>
+                    <label class="field">Address 2<input @bind="location.Address.Address2" maxlength="200" /></label>
+                    <label class="field">Address 3<input @bind="location.Address.Address3" maxlength="200" /></label>
+                    <label class="field">City<input @bind="location.Address.City" maxlength="200" /></label>
+                    <label class="field">State / province<input @bind="location.Address.State" maxlength="200" /></label>
+                    <label class="field">ZIP / postal code<input @bind="location.Address.PostalCode" maxlength="200" /></label>
+                    <label class="field">Country<input @bind="location.Address.Country" maxlength="200" /></label>
+                    <label class="field">Location time zone<input @bind="location.Schedule.TimeZoneId" list="@_zonesId" placeholder="America/New_York" /></label>
+                </div>
+                <p class="record-hint">Match the consignee's full delivery address. Times use this location's time zone, including daylight saving time.</p>
+                @foreach(var day in location.Schedule.Week.OrderBy(d=>((int)d.Day+6)%7))
+                {
+                    <div class="dock-day">
+                        <strong>@day.Day</strong>
+                        @if(day.Windows.Count==0){<span>Closed</span>}
+                        @foreach(var window in day.Windows)
+                        {
+                            <div class="dock-window" @key="window">
+                                <label>Open <input aria-label="@($"{day.Day} opens")" @bind="window.Open" placeholder="08:00" maxlength="5" /></label>
+                                <label>Close <input aria-label="@($"{day.Day} closes")" @bind="window.Close" placeholder="17:00" maxlength="5" /></label>
+                                <button type="button" class="text-button" aria-label="@($"Remove {day.Day} window")" @onclick="()=>day.Windows.Remove(window)">Remove</button>
+                            </div>
+                        }
+                        <button type="button" class="text-button" disabled="@(day.Windows.Count>=8)" @onclick="()=>AddWindow(day.Windows)">Add window</button>
+                    </div>
+                }
+                <p class="record-hint">Use 24-hour times. Split overnight hours at midnight: 22:00–24:00 on one day and 00:00–06:00 on the next.</p>
+                <h4>Holidays and special dates</h4>
+                <p>These replace the weekly hours for that date. Leave the windows empty for a closure.</p>
+                @foreach(var exception in location.Schedule.Exceptions)
+                {
+                    <div class="dock-exception" @key="exception">
+                        <label class="field">Date<InputDate @bind-Value="exception.Date" /></label>
+                        @if(exception.Windows.Count==0){<span>Closed</span>}
+                        @foreach(var window in exception.Windows)
+                        {
+                            <div class="dock-window" @key="window">
+                                <label>Open <input @bind="window.Open" maxlength="5" /></label>
+                                <label>Close <input @bind="window.Close" maxlength="5" /></label>
+                                <button type="button" class="text-button" @onclick="()=>exception.Windows.Remove(window)">Remove window</button>
+                            </div>
+                        }
+                        <button type="button" class="text-button" disabled="@(exception.Windows.Count>=8)" @onclick="()=>AddWindow(exception.Windows)">Add window</button>
+                        <button type="button" class="text-button" @onclick="()=>location.Schedule.Exceptions.Remove(exception)">Remove date</button>
+                    </div>
+                }
+                <div class="compact-form-actions">
+                    <button type="button" class="outline-button" disabled="@(location.Schedule.Exceptions.Count>=366)" @onclick="()=>location.Schedule.Exceptions.Add(new(){Date=DateOnly.FromDateTime(DateTime.Today)})">Add special date</button>
+                    <button type="button" class="text-button" @onclick="()=>settings.Locations.Remove(location)">Remove location schedule</button>
+                </div>
+            </section>
+        }
+        <div class="compact-form-actions">
+            <button type="button" class="outline-button" disabled="@(settings.Locations.Count>=100)" @onclick="AddLocation">Add delivery location</button>
+            <button type="button" class="primary-button" @onclick="Save">Save dock hours</button>
+            <button type="button" class="text-button" @onclick="Reload">Reload saved hours</button>
+        </div>
+        @if(_saved){<p role="status">Dock hours saved. Re-optimize open plans to use these hours.</p>}
+    }
+    else if(_busy){<p role="status">Loading dock hours…</p>}
+</fieldset>
+<datalist id="@_zonesId">@foreach(var zone in Zones){<option value="@zone" />}</datalist>
+@code {
+    [Parameter] public string Code {get;set;}="";
+    [Parameter] public DockAddress InitialAddress {get;set;}=new();
+    CustomerDockHours? _settings; string? _loaded,_error; bool _busy,_saved;
+    readonly string _zonesId="dock-zones-"+Guid.NewGuid().ToString("N");
+    static readonly string[] Zones=["America/New_York","America/Chicago","America/Denver","America/Phoenix","America/Los_Angeles","America/Anchorage","Pacific/Honolulu","America/Toronto","America/Vancouver","UTC"];
+    string Url=>$"api/v1/aurora/customers/{Uri.EscapeDataString(Code)}/dock-hours";
+    protected override async Task OnParametersSetAsync(){if(_loaded==Code)return;_loaded=Code;await Reload();}
+    async Task Reload()
+    {
+        _busy=true;_saved=false;_error=null;_settings=null;
+        try{using var r=await Http.GetAsync(Url);await ApiResponse.Check(r);_settings=await r.Content.ReadFromJsonAsync<CustomerDockHours>();}
+        catch(Exception e){_error=e.Message;}finally{_busy=false;}
+    }
+    void AddLocation()
+    {
+        var address=System.Text.Json.JsonSerializer.Deserialize<DockAddress>(System.Text.Json.JsonSerializer.Serialize(InitialAddress))!;
+        var schedule=new DockHoursSchedule();
+        foreach(var day in schedule.Week.Where(d=>d.Day is not (DayOfWeek.Saturday or DayOfWeek.Sunday)))day.Windows.Add(new());
+        _settings!.Locations.Add(new(){Address=address,Schedule=schedule});_saved=false;
+    }
+    static void AddWindow(List<DockTimeRange> windows)=>windows.Add(windows.Count==0?new():new(){Open="13:00",Close="17:00"});
+    async Task Save()
+    {
+        _busy=true;_saved=false;_error=null;
+        try{_settings!.Validate();using var r=await Http.PutAsJsonAsync(Url,_settings);await ApiResponse.Check(r);_settings=await r.Content.ReadFromJsonAsync<CustomerDockHours>();_saved=true;}
+        catch(Exception e){_error=e.Message;}finally{_busy=false;}
+    }
+}

@@ -18,15 +18,15 @@ else if (_selected is null)
 {
 <section class="planning-card">
     <div class="tms-filters">
-        <label class="field">Manifest date from<InputDate @bind-Value="_from" /></label>
-        <label class="field">Manifest date through<InputDate @bind-Value="_to" /></label>
+        <label class="field">Manifest date from<InputDate @bind-Value="_from" disabled="@HasSearch" /></label>
+        <label class="field">Manifest date through<InputDate @bind-Value="_to" disabled="@HasSearch" /></label>
         <label class="field">Status<select @bind="_status"><option value="">All statuses</option>@foreach(var s in _statuses){<option value="@s.Id">@s.Name</option>}</select></label>
-        <label class="field">Search<input @bind="_search" @bind:event="oninput" placeholder="Manifest, terminal, truck, driver" /></label>
-        <button class="outline-button" disabled="@_busy" @onclick="Refresh">Apply filters / Refresh</button>
+        <label class="field">Search across all dates<input @bind="_search" @bind:event="oninput" @onkeydown="SearchKeyDown" maxlength="100" title="Press Enter to search" placeholder="Manifest, terminal, truck, driver" /></label>
+        <button class="outline-button" disabled="@_busy" @onclick="Refresh">Search / Refresh</button>
         <button class="text-button" disabled="@_busy" @onclick="Clear">Clear filters</button>
         <button class="primary-button" disabled="@_busy" @onclick="New">Add manifest</button>
     </div>
-    <div class="tms-selection"><strong>@Visible.Count() manifests</strong></div>
+    <div class="tms-selection"><strong>@Visible.Count() manifests</strong>@if(_appliedSearch.Length>0){<span>Search: @_appliedSearch · All dates</span>}</div>
     @if (_busy) { <p role="status">Loading manifests…</p> }
     <div class="manifest-table-wrap tms-crud-grid"><table class="manifest-table">
         <thead><tr><th>Manifest</th><th>Type</th><th>Created</th><th>Manifest date</th><th>Status</th><th>Terminal</th><th>Truck</th><th>Driver</th><th>Orders</th></tr></thead>
@@ -52,7 +52,7 @@ else if (_selected is null)
             }
         </div>
         <div id="native-manifest-panel" class="@(_section==ManifestSection.Details ? "native-manifest-details" : null)" role="tabpanel" aria-labelledby="@($"native-manifest-tab-{_section}")">
-            <div hidden="@(_section==ManifestSection.Orders)">
+            <div hidden="@(_section==ManifestSection.Stops)">
                 <ManifestDispatch ManifestId="selected.Id" ShowHistory="@(_section==ManifestSection.History)" OnSaved="DispatchSaved" @key="selected.Id" />
             </div>
             @if(_section==ManifestSection.Details)
@@ -63,13 +63,13 @@ else if (_selected is null)
                     @if (_orders.Any(o=>!HasCoordinates(o))) { <p class="planning-map-caption">@(_orders.Count(o=>!HasCoordinates(o))) orders have no map coordinates.</p> }
                 </div>
             }
-            else if(_section==ManifestSection.Orders)
+            else if(_section==ManifestSection.Stops)
             {
                 <div class="manifest-table-wrap"><table class="manifest-table">
-                    <thead><tr><th>Sequence</th><th>PRO / Order</th><th>Customer</th><th>Destination</th></tr></thead>
-                    <tbody>@foreach(var o in _orders){<tr><td>@o.Sequence</td><td><button class="text-button" @onclick="()=>ViewOrder(o)">@o.Pro</button></td><td>@o.Customer</td><td>@o.Address, @o.City, @o.State @o.PostalCode</td></tr>}</tbody>
+                    <thead><tr><th>Sequence</th><th>PRO / Order</th><th>Customer</th><th>Destination</th><th title="Planned arrival time">Delivery Time</th></tr></thead>
+                    <tbody>@foreach(var o in _orders){<tr><td>@o.Sequence</td><td><button class="text-button" @onclick="()=>ViewOrder(o)">@o.Pro</button></td><td>@o.Customer</td><td>@o.Address, @o.City, @o.State @o.PostalCode</td><td class="schedule-cell" title="Planned arrival time">@PlannedTime(o.PlannedArrival)</td></tr>}</tbody>
                 </table></div>
-                @if (_orders.Length==0) { <p>No orders on this manifest.</p> }
+                @if (_orders.Length==0) { <p>No stops on this manifest.</p> }
             }
         </div>
     </section>
@@ -118,7 +118,7 @@ else if (_selected is null)
 }
 
 @code {
-    enum ManifestSection { Details, Orders, History }
+    enum ManifestSection { Details, Stops, History }
     ManifestSection _section;
     async Task SelectSection(ManifestSection section)
     {
@@ -175,7 +175,8 @@ else if (_selected is null)
         m.Truck=d.Trucks.FirstOrDefault(x=>x.Id==d.TruckId)?.Name??"";
     }
     DateOnly? _from, _to;
-    string _status="", _search="";
+    string _status="", _search="", _appliedSearch="";
+    bool HasSearch=>!string.IsNullOrWhiteSpace(_search);
     bool _busy;
     bool _renderMap, _mapShown;
     string? _error;
@@ -183,7 +184,7 @@ else if (_selected is null)
     NovaManifestStatus[] _statuses=[new(1,"Unassigned")];
     NovaManifest? _selected;
     NovaManifestOrder[] _orders=[];
-    IEnumerable<NovaManifest> Visible=>_manifests.Where(m=>string.Join(" ",m.Id,m.Terminal,m.Truck,m.Driver).Contains(_search,StringComparison.OrdinalIgnoreCase));
+    IEnumerable<NovaManifest> Visible=>_manifests;
     static string Show(string? value)=>string.IsNullOrWhiteSpace(value)?"—":value;
     [Parameter] public string? EditId {get;set;}
     protected override async Task OnInitializedAsync()
@@ -200,6 +201,7 @@ else if (_selected is null)
         catch(Exception ex){_error=ex.Message;}
     }
     Task Refresh()=>Load(false);
+    async Task SearchKeyDown(KeyboardEventArgs e){if(e.Key=="Enter")await Refresh();}
     async Task Clear(){_from=_to=null;_status=_search="";await Load(false);}
     async Task Load(bool initial)
     {
@@ -209,13 +211,18 @@ else if (_selected is null)
         {
             var url=$"api/v1/aurora/firebird/manifests?allDates={(!initial).ToString().ToLowerInvariant()}";
             url+="&manifestDates=true";
-            if(_from is {} from)url+=$"&from={from:yyyy-MM-dd}";
-            if(_to is {} to)url+=$"&to={to:yyyy-MM-dd}";
+            var search=_search.Trim();
+            if(search.Length>0)url+=$"&search={Uri.EscapeDataString(search)}";
+            else
+            {
+                if(_from is {} from)url+=$"&from={from:yyyy-MM-dd}";
+                if(_to is {} to)url+=$"&to={to:yyyy-MM-dd}";
+            }
             if(_status.Length>0)url+=$"&status={Uri.EscapeDataString(_status)}";
             using var response=await Http.GetAsync(url);
             await Check(response);
             var result=(await response.Content.ReadFromJsonAsync<NovaManifestList>())!;
-            _manifests=result.Manifests;_statuses=result.Statuses;
+            _manifests=result.Manifests;_statuses=result.Statuses;_appliedSearch=search;
             if(initial)_from=_to=result.Today;
         }
         catch(Exception ex){_error=ex.Message;}
@@ -242,15 +249,16 @@ else if (_selected is null)
     object[] MapStops(NovaManifest manifest)
     {
         var stops=new List<object>();
-        if(HasDepot(manifest))stops.Add(new {lat=manifest.DepotLatitude,lon=manifest.DepotLongitude,sequence=0,locationId=$"Starting terminal · {manifest.StartTerminal}",isDepot=true,orderIds=Array.Empty<string>(),arrival="—",departure="—"});
+        if(HasDepot(manifest))stops.Add(new {lat=manifest.DepotLatitude,lon=manifest.DepotLongitude,sequence=0,locationId=$"Starting terminal · {manifest.StartTerminal}",isDepot=true,orderIds=Array.Empty<string>(),arrival="—",departure=PlannedTime(_orders.FirstOrDefault()?.PlannedRouteDeparture),planned=true});
         if (manifest.IsTransfer)
         {
             if (manifest.EndLatitude is >= -90 and <= 90 && manifest.EndLongitude is >= -180 and <= 180 && (manifest.EndLatitude!=0 || manifest.EndLongitude!=0))
-                stops.Add(new {lat=manifest.EndLatitude,lon=manifest.EndLongitude,sequence=1,locationId=$"Receiving terminal · {manifest.EndTerminal}",isDepot=false,orderIds=_orders.Select(o=>o.Pro).ToArray(),arrival="—",departure="—"});
+                stops.Add(new {lat=manifest.EndLatitude,lon=manifest.EndLongitude,sequence=1,locationId=$"Receiving terminal · {manifest.EndTerminal}",isDepot=false,orderIds=_orders.Select(o=>o.Pro).ToArray(),arrival=PlannedTime(_orders.FirstOrDefault()?.PlannedArrival),departure=PlannedTime(_orders.FirstOrDefault()?.PlannedDeparture),planned=true});
         }
-        else stops.AddRange(_orders.Where(HasCoordinates).Select(o=>(object)new {lat=o.Latitude,lon=o.Longitude,sequence=o.Sequence,locationId=o.Customer,isDepot=false,orderIds=new[]{o.Pro},arrival="—",departure="—"}));
+        else stops.AddRange(_orders.Where(HasCoordinates).Select(o=>(object)new {lat=o.Latitude,lon=o.Longitude,sequence=o.Sequence,locationId=o.Customer,isDepot=false,orderIds=new[]{o.Pro},arrival=PlannedTime(o.PlannedArrival),departure=PlannedTime(o.PlannedDeparture),planned=true}));
         return stops.ToArray();
     }
+    static string PlannedTime(DateTimeOffset? value)=>value?.ToString("MM/dd h:mm tt",System.Globalization.CultureInfo.InvariantCulture)??"Not available";
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if(_showOrderDialog)

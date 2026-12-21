@@ -1,7 +1,7 @@
 @inject HttpClient Http
 @using System.Text.Json
 <section class="planning-card">
-    <div class="tms-selection"><div><strong>@_fleet.Units.Count(u=>u.UseForRouting) trucks saved</strong><p>Available trucks are offered to planning for orders at the same terminal.</p></div><button class="primary-button" @onclick="NewTruck">+ Add truck</button><button class="outline-button" @onclick="()=>_catalogOpen=true">Equipment types & capacities</button></div>
+    <div class="tms-selection"><div><strong>@_fleet.Units.Count(u=>u.UseForRouting) trucks saved</strong><p>Optimization uses equipment types as needed. Dispatch assigns available trucks from the terminal.</p></div><button class="primary-button" @onclick="NewTruck">+ Add truck</button><button class="outline-button" @onclick="()=>_catalogOpen=true">Equipment types & capacities</button></div>
     @if(_error is not null) { <p class="alert" role="alert">@_error</p> }
     @if(_message is not null) { <p role="status">@_message</p> }
     <label class="field">Find truck or terminal<input @bind="_filter" @bind:event="oninput" placeholder="Truck ID, terminal, plate…" /></label>
@@ -21,7 +21,7 @@
         @if(_error is not null) { <p class="alert" role="alert">@_error</p> }
         <fieldset disabled="@_saving"><div class="editor-grid">
             <label class="field">Truck ID<input @bind="_truck.Id" disabled="@_existing" /></label><label class="field">Display name<input @bind="_truck.Alias" /></label>
-            <label class="field">Terminal<input @bind="_truck.Terminal" placeholder="LAX" /></label><label class="field">Equipment type<select @bind="_truck.TypeCode"><option value="">Choose type</option>@foreach(var type in _fleet.Types.Where(t=>!t.PowerOnly)) { <option value="@type.Code">@type.Code — @type.Description</option> }</select></label>
+            <label class="field">Terminal<input @bind="_truck.Terminal" placeholder="LAX" /></label><label class="field">Equipment type<select @bind="_truck.TypeCode"><option value="">Choose type</option>@if(_existing && !_fleet.Types.Any(t=>t.Code==_truck.TypeCode)){<option value="@_truck.TypeCode" disabled>@_truck.TypeCode (deleted type)</option>}@foreach(var type in _fleet.Types.Where(t=>!t.PowerOnly)) { <option value="@type.Code">@type.Code — @type.Description</option> }</select></label>
             <EquipmentDriverSelect @bind-Value="_truck.DriverId" Terminal="@_truck.Terminal" />
             <label class="field">VIN<input @bind="_truck.Vin" /></label><label class="field">License plate<input @bind="_truck.Plate" /></label><label class="field">Plate state<input @bind="_truck.PlateState" /></label>
             <label class="field">Default departure (HH:mm)<input @bind="_truck.ShiftStart" placeholder="08:00" /></label><label class="field">Latest return (HH:mm)<input @bind="_truck.ShiftEnd" placeholder="18:00" /></label>
@@ -52,7 +52,7 @@
         {
             _truck.Id=_truck.Id.Trim();_truck.Terminal=_truck.Terminal.Trim().ToUpperInvariant();_truck.UseForRouting=true;_truck.Validate();
             if(!_existing && _fleet.Units.Any(u=>u.Id==_truck.Id))throw new FormatException("That ID already exists in the equipment catalog. Edit the existing unit instead of duplicating it.");
-            if(!_fleet.Types.Any(t=>t.Code==_truck.TypeCode && !t.PowerOnly))throw new FormatException("Select a truck or powered trailer configuration.");
+            if(!_fleet.Types.Any(t=>t.Code==_truck.TypeCode && !t.PowerOnly) && !(_existing && _fleet.Units.Any(u=>u.Id==_truck.Id && u.TypeCode==_truck.TypeCode)))throw new FormatException("Select a truck or powered trailer configuration.");
             using var response=await Http.PutAsJsonAsync("api/v1/routing/equipment/units",_truck);
             if(!response.IsSuccessStatusCode)throw new FormatException((await response.Content.ReadFromJsonAsync<ApiErrorDto>())?.Error ?? "Truck could not be saved.");
             _editing=false;await Load();_message="Truck saved. New plans will use the updated fleet settings.";

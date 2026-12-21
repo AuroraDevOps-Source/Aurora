@@ -18,6 +18,15 @@ public sealed partial class FirebirdRoutingSource
         var result = await DispatchDocument(db, tx, id, false, ct);
         var header = await DispatchHeader(db, tx, id, false, ct);
         await tx.RollbackAsync(ct);
+        // Load preferences for the editor only, outside native write and sync transactions.
+        if (result.CanEdit && result.Trucks.Length > 0)
+        {
+            var keys = result.Trucks.Select(t => EquipmentProfileKey(t.Id)).ToArray();
+            await using var pg = await factory.OpenConnectionAsync(ct);
+            var settings = await EquipmentProfiles(pg, keys, ct);
+            var defaults = settings.ToDictionary(row => row.Code, row => JsonSerializer.Deserialize<EquipmentRoutingProfile>(row.Json)?.DefaultDriverId);
+            result = result with { Trucks = result.Trucks.Select(t => t with { DefaultDriverId = defaults.GetValueOrDefault(EquipmentProfileKey(t.Id)) }).ToArray() };
+        }
         var parts = header.Reference.Split(':');
         if (parts.Length == 4 && parts[0] == "aurora" && parts[1] == tenant.TenantId.ToString("N") && Guid.TryParseExact(parts[2], "N", out var draft))
         {
@@ -197,8 +206,10 @@ public sealed partial class FirebirdRoutingSource
                 ? members.Any(m=>!m.Completed) ? "Record each pickup/delivery or reconcile unfinished freight in Nova before closing." : null
                 : execution.LastOrDefault()?.Delivered is null ? "Record receipt at the destination terminal in Nova before closing." : null;
         var canEdit = h.Cancelled is null && (code is "UNAS" or "ASG" || h.StatusId is null or 0) && dispatchTime is null && started == 0;
-        var planned = PlannedDispatchTruck(h.Reference, equipment.Where(e => e.Kind == "TRK").Select(e => (e.Id, e.Name)), tenant.TenantId);
-        if (h.Reference.StartsWith("aurora:", StringComparison.Ordinal) && planned is null)
+        var requiredType=ManifestNotes.EquipmentRequirement(h.Notes);
+        var actualTypes=requiredType is null?new Dictionary<string,EquipmentTypeDto>():(await ReadFleet(db,tx,ct)).Types.ToDictionary(t=>t.Code);
+        var planned = requiredType is null?PlannedDispatchTruck(h.Reference, equipment.Where(e => e.Kind == "TRK").Select(e => (e.Id, e.Name)), tenant.TenantId):null;
+        if (h.Reference.StartsWith("aurora:", StringComparison.Ordinal) && planned is null && requiredType is null)
             issues.Add("The truck from the accepted optimization plan is no longer available. Review the plan before dispatching.");
         var peak=PickupCapacity.Peak(members.OrderBy(m=>m.RouteSequence).ThenBy(m=>m.Sequence).Select(m=>(m.StopKind=="P",m.Weight??0,m.Cubes??0)));
         NovaDispatchOption Option(DispatchEquipment e)
@@ -209,13 +220,17 @@ public sealed partial class FirebirdRoutingSource
             if (e.Kind == "TRK" && !string.Equals(e.Terminal, h.Terminal, StringComparison.OrdinalIgnoreCase)) unavailable ??= "This truck belongs to another terminal.";
             if (e.Kind == "TRK" && (!(e.Weight > 0) || !(e.Cubes > 0))) unavailable ??= "Enter weight and cubic capacity in Fleet Management.";
             if (e.Kind == "TRK" && (Math.Max(peak.Weight,(double)(consolidationLoad?.Weight??0)) > e.Weight || Math.Max(peak.Cubes,(double)(consolidationLoad?.Cubes??0)) > e.Cubes)) unavailable ??= "The manifest exceeds this truck's capacity.";
+            if(e.Kind=="TRK" && requiredType is not null)
+                unavailable??=actualTypes.TryGetValue($"NOVA-{e.Id}",out var actual)?TypeFleetPlanning.Incompatible(requiredType,actual):"Set this unit's equipment type in Fleet Management.";
             var name=e.Name;
+            long? assignedTruck = null;
             if(e.Kind=="DRV")
             {
                 var profile=profiles.SingleOrDefault(d=>d.Id==e.Id);
                 if(profile is not null)
                 {
-                    name=$"{e.Name} — {profile.Name}";
+                    name=$"{e.Name} - {profile.Name}";
+                    assignedTruck = profile.TruckId;
                     var end=(ManifestNotes.TripUntil(h.Notes)?.ToDateTime(TimeOnly.MinValue))??h.Date;
                     if(profile.TerminationDate?.Date<=end?.Date || profile.HireDate?.Date>h.Date?.Date)unavailable??="Driver is not employed for the full trip.";
                     if(profile.LicenseExpiry?.Date<end?.Date)unavailable??="License expires before this trip is complete.";
@@ -223,14 +238,15 @@ public sealed partial class FirebirdRoutingSource
                 if(reservedDrivers.Contains(e.Id))unavailable??="Reserved by another manifest during this trip.";
                 if(h.PlannedDriver is >0 && h.PlannedDriver!=e.Id)unavailable??="Use the driver from the accepted optimization plan.";
             }
-            return new(e.Id, name, e.Terminal, unavailable);
+            return new(e.Id, name, e.Terminal, unavailable) { AssignedTruckId = assignedTruck };
         }
         var revision = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { h, members, links, dispatchTime, started, execution }))));
         return new(id, revision, code switch { "DPCH"=>"Dispatched", "ENR"=>"In transit", "CPLT"=>"Closed", _=>h.Status }, h.Date, h.Terminal, h.Driver, h.Truck,
             planned?.Id, planned?.Name, canEdit, code == "DPCH" && h.Cancelled is null, dispatchTime,
             equipment.Where(e => e.Kind == "DRV").Select(Option).ToArray(), equipment.Where(e => e.Kind == "TRK").Select(Option).ToArray(), issues.ToArray())
         {
-            PlannedDriverId=h.PlannedDriver,
+            PlannedDriverId=h.PlannedDriver is > 0 ? h.PlannedDriver : null,
+            RequiredEquipmentType=requiredType,
             Consolidation=consolidationLoad,
             StatusCode=code, TimeZone=Options.TimeZoneId,
             OptimizationLocked=ManifestNotes.OptimizationLocked(h.Notes),
@@ -243,7 +259,7 @@ public sealed partial class FirebirdRoutingSource
             CloseIssue=closeIssue,
             History=(await db.QueryAsync<NovaManifestHistory>(new CommandDefinition("""
                 SELECT h.OPH_TIME AS RecordedAt,h.OPH_STATUS_TIME AS OccurredAt,COALESCE(TRIM(h.OPH_INITIALS),'') AS Operator,
-                    COALESCE(TRIM(prior.CTS_DESC),'â€”') AS PreviousStatus,COALESCE(TRIM(next.CTS_DESC),'Unknown') AS Status
+                    COALESCE(TRIM(prior.CTS_DESC),'') AS PreviousStatus,COALESCE(TRIM(next.CTS_DESC),'Unknown') AS Status
                 FROM OPS_HISTORY h LEFT JOIN CT_STAT prior ON prior.CTS_ID=h.OPH_PRIOR_STATUS
                 LEFT JOIN CT_STAT next ON next.CTS_ID=h.OPH_STATUS
                 WHERE h.OPH_ORDER_ID=@id AND COALESCE(h.OPH_STOP_ID,0)=0

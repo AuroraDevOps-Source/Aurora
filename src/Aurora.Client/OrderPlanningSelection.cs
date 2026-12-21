@@ -11,6 +11,7 @@ public sealed class OrderPlanningSelection
     public void Set(IEnumerable<TmsOrder> orders)
     {
         var selected = orders.ToArray();
+        OrderHold.RequireReleased(selected);
         if (selected.Length == 0) throw new FormatException("Select orders to optimize.");
         if (selected.Any(o => o.Status != WorkspaceOrderStatus.Ready || o.ManifestId is not null || o.OptimizationDraftId is not null))
             throw new FormatException("Select ready orders that are not already assigned to a manifest or an open plan.");

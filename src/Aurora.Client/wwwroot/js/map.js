@@ -144,7 +144,7 @@
                 }).addTo(layer);
                 (stop.orderIds || []).forEach(id => orderMarkers.push({ id: String(id), vehicle: route.vehicle, marker }));
                 const orders = (stop.orderIds || []).length ? stop.orderIds.map(escapeHtml).join(', ') : 'No delivery';
-                marker.bindPopup(`<strong>${escapeHtml(route.vehicle)}</strong><br>${escapeHtml(stop.locationId)}<br><small>${orders}<br>Arrival: ${escapeHtml(stop.arrival)}<br>Departure: ${escapeHtml(stop.departure)}</small>`);
+                marker.bindPopup(`<strong>${escapeHtml(route.vehicle)}</strong><br>${escapeHtml(stop.locationId)}<br><small>${orders}<br>${stop.planned ? 'Planned arrival' : 'Arrival'}: ${escapeHtml(stop.arrival)}<br>${stop.planned ? 'Planned departure' : 'Departure'}: ${escapeHtml(stop.departure)}</small>`);
             });
         });
 
@@ -194,9 +194,20 @@
         fit();
     }
 
-    function setRoadRoute(vehicle, points) {
+    function setRoadRoute(vehicle, points, restrictions = []) {
         const route = routes.find(r => r.vehicle === vehicle);
-        if (route) route.roadPoints = points.map(p => [p.latitude, p.longitude]);
+        if (!route) return;
+        route.roadPoints = points.map(p => [p.latitude, p.longitude]);
+        (route.restrictionLayers || []).forEach(layer => route.layer.removeLayer(layer));
+        route.restrictionLayers = restrictions.map(restriction => {
+            const segment = (restriction.points || []).map(p => [p.latitude, p.longitude]);
+            const layer = segment.length > 1
+                ? L.polyline(segment, { color: '#dc2626', weight: 7, opacity: 1, dashArray: '6 5' })
+                : L.circleMarker([restriction.latitude, restriction.longitude], { color: '#dc2626', radius: 8, weight: 3, fillOpacity: .4 });
+            layer.bindPopup(escapeHtml(restriction.description));
+            if (roadMode) layer.addTo(route.layer);
+            return layer;
+        });
     }
 
     function setMode(useRoads) {
@@ -205,6 +216,10 @@
             if (!route.line) return;
             // Never present a straight-line fallback as road directions.
             route.line.setLatLngs(useRoads ? (route.roadPoints || []) : route.points);
+            (route.restrictionLayers || []).forEach(layer => {
+                if (useRoads) layer.addTo(route.layer);
+                else route.layer.removeLayer(layer);
+            });
         });
         filter(selectedVehicle, showDropped, showRoutes);
     }

@@ -37,6 +37,7 @@ public static class ManifestReplanning
             if(!ids.Contains(id) || PlanOrderDecisions.Get(root,id) is PlanOrderDecisions.Excluded or PlanOrderDecisions.LeftOff)
                 throw new FormatException($"Order {id} belongs to an existing manifest and cannot be excluded from this plan.");
         }
+        if(RoutingInput.Text(RoutingInput.Parse(saved)["reporting"]?["lineHaulTo"]) is null)
         foreach(var vehicle in RoutingInput.Items(root["vehicles"]))
             if(RoutingInput.Text(vehicle["start"]?["earliestStartTime"]) is not {} start || !DateOnly.TryParse(start[..10],out var day) || included.Any(m=>m.Date!=day))
                 throw new FormatException("Keep the planning date for included manifests. Start a new plan to use another date.");

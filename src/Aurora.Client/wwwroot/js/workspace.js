@@ -17,6 +17,11 @@ window.auroraWorkspace = (() => {
         if (!close.disabled) close.click();
     });
     return {
+        openOrder(url) {
+            const editor = window.open(url, '_blank', 'popup,width=1200,height=900,scrollbars=yes,resizable=yes');
+            if (editor) { editor.opener = null; editor.focus(); }
+            return !!editor;
+        },
         showEditor(dialog, dotnet) {
             dialog.addEventListener('cancel', event => { event.preventDefault(); dotnet.invokeMethodAsync('Close').catch(() => {}); });
             if (!dialog.open) dialog.showModal();

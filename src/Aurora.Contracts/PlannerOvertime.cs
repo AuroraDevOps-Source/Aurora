@@ -25,9 +25,10 @@ public static class PlannerOvertime
         (truck["constraints"]?["route"] as JsonObject)?.Remove("maximumDuration");
     }
 
-    public static int OverShiftMinutes(string json, RouteSummaryDto route)
+    public static int OverShiftMinutes(string json, RouteSummaryDto route) => OverShiftMinutes(RoutingInput.Parse(json), route);
+
+    public static int OverShiftMinutes(JsonObject root, RouteSummaryDto route)
     {
-        var root = RoutingInput.Parse(json);
         var truck = root["reporting"]?[ShiftKey]?[route.Vehicle] as JsonObject
             ?? RoutingInput.Items(root["vehicles"]).FirstOrDefault(v => RoutingInput.Text(v["id"]) == route.Vehicle);
         var end = RoutingInput.Time(truck?["end"]?["latestEndTime"]);

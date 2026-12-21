@@ -1,0 +1,44 @@
+@page "/account/companies"
+@attribute [Authorize(Roles="AuroraAdmin")]
+@inject HttpClient Http
+<PageTitle>Companies - Aurora</PageTitle>
+<main class="pa-4"><section class="planning-card"><h1>Companies</h1>
+@if(_error is not null){<p role="alert">@_error</p>}
+@if(_message is not null){<p role="status">@_message</p>}
+@if(!_editing)
+{
+    <button class="primary-button" disabled="@_busy" @onclick="New">Add company</button>
+    <table class="manifest-table"><thead><tr><th>Company</th><th>Slug</th><th>Status</th><th></th></tr></thead><tbody>
+    @foreach(var company in _companies){<tr><td>@company.Name</td><td>@company.Slug</td><td>@(company.IsActive?"Active":"Disabled")</td><td><button disabled="@_busy" @onclick="()=>Edit(company)">Edit</button></td></tr>}
+    </tbody></table>
+}
+else
+{
+    <fieldset disabled="@_busy">
+        <label class="field">Company name<input @bind="_name" maxlength="200" /></label>
+        <label class="field">Slug<input @bind="_slug" maxlength="80" /></label>
+        <label><input type="checkbox" @bind="_active" /> Active</label>
+        <fieldset><legend>Applications</legend>
+        @foreach(var app in _apps){<p><label><input type="checkbox" @bind="app.Enabled" /> @app.Name</label></p><label class="field">Application URL<input type="url" @bind="app.Url" placeholder="Optional shared default" /></label>}
+        </fieldset>
+        <button @onclick="()=>_editing=false">Cancel</button><button class="primary-button" @onclick="Save">Save</button>
+    </fieldset>
+}
+</section></main>
+@code {
+    DirectoryTenant[] _companies=[];Guid? _id;string _name="",_slug="";bool _active=true,_editing,_busy;int _revision;string? _error,_message;
+    AppChoice[] _apps=Choices();
+    static AppChoice[] Choices()=>[new("aurora","Aurora"),new("freightops","FreightOps"),new("hub","Integration Hub")];
+    protected override async Task OnInitializedAsync()=>await Run(Load);
+    async Task Load()=>_companies=await Http.GetFromJsonAsync<DirectoryTenant[]>("api/v1/directory/tenants")??[];
+    void New(){_id=null;_name=_slug="";_active=true;_revision=0;_apps=Choices();_editing=true;_error=_message=null;}
+    void Edit(DirectoryTenant tenant){_id=tenant.Id;_name=tenant.Name;_slug=tenant.Slug;_active=tenant.IsActive;_revision=tenant.Revision;_apps=Choices();foreach(var app in _apps){var saved=tenant.Applications.FirstOrDefault(a=>a.Code==app.Code);app.Enabled=saved?.IsEnabled==true;app.Url=saved?.InstanceUrl??"";}_editing=true;_error=_message=null;}
+    async Task Save()=>await Run(async()=>
+    {
+        var input=new DirectoryTenantEdit(_name,_slug,_active,_revision,_apps.Select(a=>new TenantAppEdit(a.Code,a.Enabled,string.IsNullOrWhiteSpace(a.Url)?null:a.Url)).ToArray());
+        using var response=_id is null?await Http.PostAsJsonAsync("api/v1/directory/tenants",input):await Http.PutAsJsonAsync($"api/v1/directory/tenants/{_id}",input);
+        await ApiResponse.Check(response);_message=_id is null?"Company created. Sign in to this company to invite its first TenantAdmin.":"Company saved.";_editing=false;await Load();
+    });
+    async Task Run(Func<Task> action){if(_busy)return;_busy=true;_error=null;try{await action();}catch(Exception ex){_error=ex.Message;}finally{_busy=false;}}
+    sealed class AppChoice(string code,string name){public string Code=>code;public string Name=>name;public bool Enabled{get;set;}public string Url{get;set;}="";}
+}
