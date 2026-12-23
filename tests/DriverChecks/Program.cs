@@ -87,6 +87,13 @@ try
     var created=await source.SaveDriver(0,driver,default);
     Check(created.Id>0&&string.IsNullOrEmpty(created.Truck)&&created.PerHour==30,"creates native equipment and driver profile together");
     Check((await source.ReadDrivers(default)).Drivers.Single().FirstName=="Test","reads driver directory and truck options");
+    await db.ExecuteAsync("CREATE TABLE CT_DQ_DESC(CTDD_CODE VARCHAR(4),CTDD_DESC VARCHAR(250))");
+    await db.ExecuteAsync("CREATE TABLE DRIVER_QUAL(DQ_ID BIGINT,DQ_CODE VARCHAR(4),DQ_STATUS VARCHAR(5),DQ_DATE DATE,DQ_EXP_DT DATE)");
+    await db.ExecuteAsync("INSERT INTO CT_DQ_DESC VALUES('LIC1','Class A')");
+    foreach(var sql in new[]{"'LIC1','A',NULL,NULL","'TWIC','VALID',CURRENT_DATE-10,CURRENT_DATE+10","'NCIC','ACT',NULL,CURRENT_DATE-2","'DOC','NO',NULL,NULL","'HAZM','ACT',CURRENT_DATE+3,NULL"})
+        await db.ExecuteAsync($"INSERT INTO DRIVER_QUAL VALUES(@id,{sql})",new{id=created.Id});
+    var qualified=(await source.ReadDrivers(default)).Drivers.Single();
+    Check(qualified.LicenseClass=="A" && qualified.Qualifications!.Order().SequenceEqual(new[]{"A","TWIC"}),"verified qualifications exclude expired, future and unknown statuses");
     created.Phone="555-0100";var updated=await source.SaveDriver(created.Id,created,default);
     Check(updated.Phone=="555-0100"&&updated.Revision!=created.Revision,"updates profile and revision");
     await Reject(()=>source.SaveDriver(created.Id,created,default),"changed");

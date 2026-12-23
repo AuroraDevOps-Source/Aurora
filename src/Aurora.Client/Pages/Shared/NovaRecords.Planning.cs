@@ -99,7 +99,7 @@ public partial class NovaRecords
                 .Select(o => (Order: o, Id: o.NativeOrderId ?? (long.TryParse(o.Id.AsSpan(3), out var id) ? id : 0)))
                 .Where(x => x.Id > 0).GroupBy(x => x.Id).Where(g => g.Count() == 1)
                 .ToDictionary(g => g.Key, g => g.Single().Order);
-            _selectedOrders.RemoveWhere(id => !_planningOrders.TryGetValue(id, out var o) || o.ManifestId is not null || o.OptimizationDraftId is not null);
+            _selectedOrders.RemoveWhere(id => !_planningOrders.TryGetValue(id, out var o) || o.Hold || o.ManifestId is not null || o.OptimizationDraftId is not null);
         }
         catch (Exception ex)
         {

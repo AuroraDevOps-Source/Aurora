@@ -9,19 +9,38 @@ RenderFragment recordContent = @<text>
     <section class="planning-card @(Kind=="orders"?"nova-orders-list":null)">
         <div class="tms-filters"><label class="field">@(Kind=="fleet"?"Find vehicle":"Find order")<input @bind="_search" @bind:event="oninput" placeholder="@(Kind=="fleet"?"Unit, terminal, make":"PRO, order ID, BOL, customer, city")" @onkeydown="SearchKey" /></label>
         <label class="field">Terminal<select @bind="_terminal"><option value="">All terminals</option><option value="__unknown_terminal__">Unknown Terminal</option>@foreach(var t in _options.Terminals){<option value="@t">@TerminalLabel(t)</option>}</select></label>
-        @if(Kind=="orders"){<label class="field">Status<select @bind="_status"><option value="ready">Ready to route</option><option value="">All statuses</option>@foreach(var s in _options.Statuses){<option value="@s.Id">@s.Name</option>}</select></label>}
+        @if(Kind=="orders"){<label class="field">Order view
+            <select @bind="_status" @bind:after="ChangeView" disabled="@_busy">
+                <option value="ready">Ready to route</option>
+                <option value="held">On hold</option>
+                <option value="appointments">Awaiting appointment</option>
+                <option value="">All orders</option>
+            </select>
+        </label>}
+        @if(Kind=="orders" && _status=="")
+        {
+            <label class="field">Nova status
+                <select @bind="_nativeStatus" @bind:after="Search" disabled="@_busy">
+                    <option value="">All statuses</option>
+                    @foreach(var s in _options.Statuses){<option value="@s.Id">@StatusLabel(s)</option>}
+                </select>
+            </label>
+        }
         <button class="outline-button" disabled="@_busy" @onclick="Search">Search / Refresh</button>
         @if(Kind=="orders"){
             <button class="primary-button" disabled="@_busy" @onclick="New">Add</button>
         }else{<button class="primary-button" disabled="@_busy" @onclick="New">Add truck</button>}
-@if(Kind=="orders"){            <div class="order-toolbar-actions">
+        @if(ShowPlanning)
+        {
+            <div class="order-toolbar-actions">
                 <button class="primary-button" disabled="@(_busy || _selectedOrders.Count==0 || _planningError is not null)" @onclick="StartPlan">Plan routes (@_selectedOrders.Count)</button>
                 <button class="outline-button" disabled="@(_busy || _selectedOrders.Count==0)" @onclick="OpenBulkConsignee">Update consignee</button>
                 @if(_selectedOrders.Count>0){<button class="text-button" disabled="@_busy" @onclick="ClearOrderSelection">Clear selection</button>}
-                <span>@PageAvailable.Count() of @_rows.Length available for planning</span>
-            </div>}
+                <span>@PageAvailable.Count() of @_rows.Length selectable</span>
+            </div>
+        }
 </div>
-        @if(Kind=="orders")
+        @if(ShowPlanning)
         {
 
             @if(_planningError is not null){<p class="alert" role="alert">@_planningError</p>}
@@ -30,9 +49,18 @@ RenderFragment recordContent = @<text>
                 <div class="route-open-plan"><span>@draft.Name · @draft.OrderCount orders</span><a class="outline-button" href="@($"/aurora/planning?draft={draft.Id}")">Resume plan</a><button class="text-button" disabled="@_busy" @onclick="()=>CancelPlan(draft.Id)">Cancel plan &amp; release orders</button></div>
             }
         }
-        @if(_busy){<p role="status">Loading records…</p>}
-        <div class="manifest-table-wrap"><table class="manifest-table"><thead><tr>@if(Kind=="orders"){<th><input type="checkbox" aria-label="Select available orders on this page" checked="@AllPageSelected" disabled="@(_busy || !PageAvailable.Any())" @onchange="SelectPage" /></th>}<th class="data-issue-column" aria-label="Data requirements"></th><th>@(Kind=="fleet"?"Unit":"PRO / Order")</th><th>@(Kind=="fleet"?"Equipment type":"Customer / location")</th>@if(Kind=="fleet"){<th>Make and Model</th>}<th>Terminal</th><th>Status</th>@if(Kind=="orders"){<th>Manifest Number</th><th>Routing</th>}</tr></thead>
-        <tbody>@foreach(var row in _rows){<EditGridRow Class="@(row.Hot ? "hot-order" : null)" Disabled="@(_busy)" OnEdit="()=>Open(row.Id)">@if(Kind=="orders"){<td @ondblclick:stopPropagation="true" @onkeydown:stopPropagation="true"><input @key="(row.Id, _selectionVersion)" type="checkbox" aria-label="@($"Select order {row.Number}")" title="@SelectionHint(row)" checked="@_selectedOrders.Contains(row.Id)" disabled="@(_busy || !CanSelect(row))" @onclick="e=>SelectOrder(row,e)" /></td>}<td class="data-issue-column"><DataIssueIndicator @key="row.Id" RecordName="@row.Number" Issues="@(Kind=="orders"?OrderIssues(row):row.Issues)" /></td><td><strong>@row.Number</strong>@if(row.Hot){<span class="hot-badge">Hot</span>}</td><td>@row.Description</td>@if(Kind=="fleet"){<td>@(string.IsNullOrWhiteSpace(row.Make) && string.IsNullOrWhiteSpace(row.Model) ? "—" : string.Join(" ", new[]{row.Make,row.Model}.Where(v=>!string.IsNullOrWhiteSpace(v))))</td>}<td>@row.Terminal</td><td>@row.Status@if(row.Hold){<span class="status-badge">Hold</span>}@if(row.AppointmentRequired){<span class="appointment-required-badge">@(OrderAppointment.Missing(row)?"Awaiting appointment":"Appointment required")</span>}</td>@if(Kind=="orders"){<td @onclick:stopPropagation="true" @ondblclick:stopPropagation="true" @onkeydown:stopPropagation="true">@if(row.ManifestNumbers.Length==0){<span>—</span>}else{@foreach(var manifest in row.ManifestNumbers){<a class="order-manifest-link" href="@($"/aurora/manifests?edit={manifest}")">@manifest</a>}}</td><td>@(row.WorkType=="Pickup"?"Pickup → terminal":row.ReceivingTerminal is {} receiving ? $"Line haul → {receiving}" : "Consignee")</td>}</EditGridRow>}</tbody></table></div>
+        @if (_loadingOrders)
+        {
+            <EditPopup Title="Loading orders" ShowHeader="false" Busy="true" Class="optimizing-dialog">
+                <div class="optimizing-indicator" role="status">
+                    <img src="images/aurora-orbit.svg" class="optimizing-logo" width="80" height="80" alt="" />
+                    <span>Loading orders…</span>
+                </div>
+            </EditPopup>
+        }
+        else if (_busy) { <p role="status">Loading records…</p> }
+        <div class="manifest-table-wrap"><table class="manifest-table"><thead><tr>@if(ShowPlanning){<th><input type="checkbox" aria-label="Select available orders on this page" checked="@AllPageSelected" disabled="@(_busy || !PageAvailable.Any())" @onchange="SelectPage" /></th>}<th class="data-issue-column" aria-label="Data requirements"></th><th>@(Kind=="fleet"?"Unit":"PRO / Order")</th><th>@(Kind=="fleet"?"Equipment type":"Customer / location")</th>@if(Kind=="fleet"){<th>Make and Model</th>}<th>Terminal</th><th>Status</th>@if(Kind=="orders"){<th>Manifest Number</th><th>Routing</th>}</tr></thead>
+        <tbody>@foreach(var row in _rows){<EditGridRow Class="@(row.Hot ? "hot-order" : null)" Disabled="@(_busy)" OnEdit="()=>Open(row.Id)">@if(ShowPlanning){<td @ondblclick:stopPropagation="true" @onkeydown:stopPropagation="true"><input @key="(row.Id, _selectionVersion)" type="checkbox" aria-label="@($"Select order {row.Number}")" title="@SelectionHint(row)" checked="@_selectedOrders.Contains(row.Id)" disabled="@(_busy || !CanSelect(row))" @onclick="e=>SelectOrder(row,e)" /></td>}<td class="data-issue-column"><DataIssueIndicator @key="row.Id" RecordName="@row.Number" Issues="@(Kind=="orders"?OrderIssues(row):row.Issues)" /></td><td><strong>@row.Number</strong></td><td>@row.Description</td>@if(Kind=="fleet"){<td>@(string.IsNullOrWhiteSpace(row.Make) && string.IsNullOrWhiteSpace(row.Model) ? "—" : string.Join(" ", new[]{row.Make,row.Model}.Where(v=>!string.IsNullOrWhiteSpace(v))))</td>}<td>@row.Terminal</td><td>@row.Status@if(row.Hold){<span class="status-badge">Hold</span>}@if(!row.Hold && OrderAppointment.Missing(row)){<span class="appointment-required-badge">Awaiting appointment</span>}</td>@if(Kind=="orders"){<td @onclick:stopPropagation="true" @ondblclick:stopPropagation="true" @onkeydown:stopPropagation="true">@if(row.ManifestNumbers.Length==0){<span>—</span>}else{@foreach(var manifest in row.ManifestNumbers){<a class="order-manifest-link" href="@($"/aurora/manifests?edit={manifest}")">@manifest</a>}}</td><td>@(row.WorkType=="Pickup"?"Pickup → terminal":row.ReceivingTerminal is {} receiving ? $"Line haul → {receiving}" : "Consignee")</td>}</EditGridRow>}</tbody></table></div>
         @if(!_busy && _rows.Length==0 && _error is null){<p>No records match your search.</p>}
         <div class="tms-selection"><span>Page @(_page+1) · @_rows.Length records</span><button class="outline-button" disabled="@(_busy || _page==0)" @onclick="Previous">Previous</button><button class="outline-button" disabled="@(_busy || !_hasMore)" @onclick="Next">Next</button></div>
     </section>
@@ -44,23 +72,15 @@ else if (_record is not null)
             @if (!_new && Kind=="fleet") { <DeleteRecordButton @key="_record.Id" RecordType="truck" ButtonText="Delete" Name="@_record.Parts[0].Fields[0].Value" Disabled="@_busy" OnDelete="Delete" /> }
             <button class="outline-button" disabled="@_busy" @onclick="CancelEdit">Cancel</button><button class="primary-button" disabled="@_busy" @onclick="Save">@(_busy?"Saving…":"Save")</button>
         </div>
-        @if(Kind=="orders")
-        {
-            <label class="line-haul-toggle"><input type="checkbox" @bind="_hold" disabled="@(_busy || !_routingLoaded)" /><span>Hold</span></label>
-            <label class="line-haul-toggle"><input type="checkbox" @bind="_hot" disabled="@(_busy || !_routingLoaded)" /><span>Hot</span></label>
-            <label class="line-haul-toggle"><input type="checkbox" @bind="_appointmentRequired" disabled="@(_busy || !_routingLoaded)" /><span>Appointment Required</span></label>
-            <p class="record-hint">Orders without a confirmed appointment stay off routes, including Hot orders.</p>
-            <p class="record-hint">Hot orders must ship in the selected plan. Hold still blocks routing.</p>
-            <p class="record-hint">Held orders cannot be optimized or routed. Clear Hold to make the order available again.</p>
-        }
-        <div class="record-groups @(Kind=="fleet"?"fleet-groups":null)">
+        <div class="record-groups @(Kind=="fleet"?"fleet-groups":Kind=="orders"?"order-groups":null)">
         @foreach(var part in _record.Parts)
         {
           @foreach(var group in FieldGroups(part))
           {
-            <fieldset disabled="@_busy" class="record-section @group.Css"><legend>@group.Title</legend>
+            <fieldset disabled="@_busy" class="record-section @group.Css @(Kind=="orders" && group.Title=="Order & references"?"order-references":null)"><legend>@group.Title</legend>
             @if(Kind=="fleet" && group.Title=="Capacity")
             {
+                <label class="field">GVWR (lb)<input type="number" min="1" max="2000000" @bind="_gvwrLb" /></label>
                 <div class="equipment-type-selector">
                 <label class="field">Equipment type
                     <select value="@(_equipmentTypeDetails?.Code??"")" @onchange="SelectEquipmentType">
@@ -81,6 +101,23 @@ else if (_record is not null)
                 </div>
             }
             <div class="record-fields">
+            @if(Kind=="fleet" && group.Title=="Vehicle identification")
+            {
+                <label class="field">Default driver
+                    <select @bind="_defaultDriverId" disabled="@(_driverOptions is null)">
+                        <option value="">No default driver</option>
+                        @if(_defaultDriverId is {} current && !TerminalDrivers.Any(d=>d.Id==current))
+                        {
+                            <option value="@current" disabled>Current driver (@current) · unavailable</option>
+                        }
+                        @foreach(var driver in TerminalDrivers)
+                        {
+                            <option value="@driver.Id">@driver.Number · @driver.Name</option>
+                        }
+                    </select>
+                    @if(_driverOptions is null){<small>Driver list unavailable. Reopen the truck to retry.</small>}
+                </label>
+            }
             @foreach(var field in group.Fields)
             {
                 @if(Kind=="orders" && field.Key is "PBBNAME" or "OPS_NAME")
@@ -100,12 +137,17 @@ else if (_record is not null)
                         <select value="@_values[part.Key][field.Key]" @onchange="e=>Change(part.Key,field.Key,e.Value?.ToString())">
                             @if(!_options.Statuses.Any(s=>s.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)==_values[part.Key][field.Key]))
                             { <option value="@_values[part.Key][field.Key]" disabled>Current status (@_values[part.Key][field.Key])</option> }
-                            @foreach(var status in _options.Statuses){<option value="@status.Id">@status.Name (@status.Id)</option>}
+                            @foreach(var status in _options.Statuses)
+                            {
+                                var deadhead=string.Equals(status.Name.Replace(" ",""),"Deadhead",StringComparison.OrdinalIgnoreCase);
+                                @if(!deadhead || status.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)==_values[part.Key][field.Key])
+                                {<option value="@status.Id" disabled="@deadhead">@status.Name (@status.Id)</option>}
+                            }
                         </select>
                     }
                     else
                     {
-                    <input type="@InputType(field)" value="@_values[part.Key][field.Key]" @onchange="e=>Change(part.Key,field.Key,e.Value?.ToString())" readonly="@field.ReadOnly" maxlength="@field.MaxLength" step="@(field.Kind=="integer"?"1":"any")" />
+                    <input type="@InputType(field)" value="@DisplayValue(field.Key,_values[part.Key][field.Key])" @onchange="e=>Change(part.Key,field.Key,e.Value?.ToString())" readonly="@field.ReadOnly" maxlength="@field.MaxLength" step="@(field.Kind=="integer"?"1":"any")" />
                     }
                 </label>
                 }
@@ -132,6 +174,17 @@ else if (_record is not null)
                 </div>
             }
             </div></fieldset>
+            @if(Kind=="orders" && group.Title=="Order & references")
+            {
+                <fieldset disabled="@(_busy || !_routingLoaded)" class="record-section routing-options">
+                    <legend>Routing options</legend>
+                    <div class="routing-flag-list">
+                        <label><input type="checkbox" @bind="_hold" /><span>Hold</span></label>
+                        <label title="Must be included in the selected plan. Delivery follows the normal stop sequence."><input type="checkbox" @bind="_hot" /><span>Must ship (Hot)</span></label>
+                        <label><input type="checkbox" @bind="_appointmentRequired" /><span>Appointment Required</span></label>
+                    </div>
+                </fieldset>
+            }
           }
         }
         </div>
@@ -186,7 +239,8 @@ else { @recordContent }
     [Parameter] public string Kind {get;set;}="orders";
     string? _loadedKind,_error,_message;
     string _search="";
-    string _terminal="",_status="";
+    string _terminal="",_status="",_nativeStatus="";
+    bool ShowPlanning=>Kind=="orders" && _status!="held";
     NovaRecordOptions _options=new([],[]);
     string TerminalLabel(string code) => Kind=="orders" && _options.TerminalNames.TryGetValue(code,out var name) && !string.IsNullOrWhiteSpace(name) ? $"{code} - {name}" : code;
     int _page;
@@ -196,12 +250,13 @@ else { @recordContent }
     [Parameter] public EventCallback OnClose {get;set;}
     RecordErrorLink? _errorLink;
     bool _busy,_hasMore,_new;
+    bool _loadingOrders;
     NovaRecordSummary[] _rows=[];
     NovaRecordDocument? _record;
     Dictionary<string,Dictionary<string,string?>> _values=[];
     HashSet<string> _coordinateParts=[];
     string BaseUrl=>$"api/v1/aurora/firebird/records/{Kind}";
-    protected override async Task OnParametersSetAsync(){if(_loadedKind==Kind)return;_loadedKind=Kind;_record=null;_search=_terminal="";_status=Kind=="orders"?"ready":"";ClearOrderSelection();_page=0;await Run(async()=>{using var r=await Http.GetAsync("api/v1/aurora/firebird/record-options");await Check(r);_options=(await r.Content.ReadFromJsonAsync<NovaRecordOptions>())!;});if(!EditorOnly)await Load();if(Kind=="orders" && long.TryParse(EditId,out var editId))await Open(editId);else if(Kind=="orders" && !string.IsNullOrWhiteSpace(EditPro)){long? resolved=null;await Run(async()=>{using var r=await Http.GetAsync($"api/v1/aurora/firebird/orders/resolve-pro?pro={Uri.EscapeDataString(EditPro)}");await Check(r);resolved=await r.Content.ReadFromJsonAsync<long>();});if(resolved is {} id)await Open(id);}}
+    protected override async Task OnParametersSetAsync(){if(_loadedKind==Kind)return;_loadedKind=Kind;_record=null;_search=_terminal=_nativeStatus="";_status=Kind=="orders"?"ready":"";ClearOrderSelection();_page=0;await Run(()=>WithOrderSpinner(LoadOptions));if(!EditorOnly)await Load();if(Kind=="orders" && long.TryParse(EditId,out var editId))await Open(editId);else if(Kind=="orders" && !string.IsNullOrWhiteSpace(EditPro)){long? resolved=null;await Run(async()=>{using var r=await Http.GetAsync($"api/v1/aurora/firebird/orders/resolve-pro?pro={Uri.EscapeDataString(EditPro)}");await Check(r);resolved=await r.Content.ReadFromJsonAsync<long>();});if(resolved is {} id)await Open(id);}}
     static string InputType(NovaField f)=>f.Kind switch {"datetime-local"=>"datetime-local","number" or "integer" or "dimension" or "latitude" or "longitude"=>"number",_=>"text"};
     private sealed record FieldGroup(string Title,string Css,NovaField[] Fields);
     private IEnumerable<FieldGroup> FieldGroups(NovaRecordPart part)
@@ -217,7 +272,10 @@ else { @recordContent }
                 "OPS_BOL" or "OPS_PO"=>"References",
                 _=>part.Key=="header"?"Order & references":"Address"
             };
-            foreach(var group in part.Fields.Where(f => f.Kind != "account-id").GroupBy(OrderGroup))
+            string StopGroup(string title) =>
+                part.Title == "Shipper / pickup" && title is "Contact details" or "References" or "Appointment"
+                    ? "Contact, references & appointment" : title;
+            foreach(var group in part.Fields.Where(f => f.Kind != "account-id").GroupBy(f => StopGroup(OrderGroup(f))))
                 yield return new(part.Key=="header"?group.Key:$"{part.Title} · {group.Key}","",group.ToArray());
             yield break;
         }
@@ -237,6 +295,9 @@ else { @recordContent }
     }
     private string _equipmentProfile="USA_5_DELIVERY";
     private long? _defaultDriverId;
+    private NovaDriver[]? _driverOptions;
+    private IEnumerable<NovaDriver> TerminalDrivers => (_driverOptions??[]).Where(d=>
+        !string.IsNullOrWhiteSpace(d.Terminal) && d.Terminal.Equals(_values["header"].GetValueOrDefault("EH_DOMICILE"),StringComparison.OrdinalIgnoreCase));
     private int _equipmentProfileRevision;
     private bool _equipmentProfileLoaded;
     private async Task LoadEquipmentProfile()
@@ -244,7 +305,11 @@ else { @recordContent }
         if(Kind!="fleet")return;
         _equipmentProfileLoaded=false;
         _equipmentTypeDetails=null;
+        _gvwrLb=null;
         _defaultDriverId=null;
+        _driverOptions=null;
+        try { _driverOptions=(await Http.GetFromJsonAsync<DriverDirectory>("api/v1/aurora/firebird/drivers"))?.Drivers; }
+        catch(Exception ex) when(ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { /* Keep existing defaults on unrelated edits. */ }
         _equipmentTypes=await Http.GetFromJsonAsync<EquipmentTypeTemplate[]>("api/v1/aurora/firebird/equipment-types")??[];
         if(_new){_equipmentProfileLoaded=true;return;}
         using var response=await Http.GetAsync($"api/v1/aurora/firebird/equipment/{_record!.Id}/routing-profile");
@@ -252,12 +317,14 @@ else { @recordContent }
         var profile=(await response.Content.ReadFromJsonAsync<EquipmentRoutingProfile>())!;
         _equipmentProfile=profile.Profile;_equipmentProfileRevision=profile.Revision;_equipmentProfileLoaded=true;
         _equipmentTypeDetails=profile.EquipmentType?.Copy();
-        _defaultDriverId=profile.DefaultDriverId;
+        _defaultDriverId=profile.DefaultDriverId;_gvwrLb=profile.GvwrLb;
+        profile.Interior?.Restore(_values["header"]);
         _equipmentTypeDetails?.RestoreExactDimensions(_values["header"]);
     }
     void SetValues(){_values=_record!.Parts.ToDictionary(p=>p.Key,p=>p.Fields.ToDictionary(f=>f.Key,f=>f.Value));_coordinateParts.Clear();}
     void Change(string part,string key,string? value)
     {
+        if(key.StartsWith("EH_INT_")){ChangeInterior(part,key,value);return;}
         _values[part][key]=value;
         if(key is "OPS_LATITUDE" or "OPS_LONGITUDE") _coordinateParts.Add(part);
         else if(key.StartsWith("OPS_ADDR") || key is "OPS_CITY" or "OPS_STATE" or "OPS_ZIP" or "OPS_COUNTRY") _coordinateParts.Remove(part);
@@ -271,11 +338,43 @@ else { @recordContent }
         _coordinateParts.Add(part);
     });
     async Task SearchKey(KeyboardEventArgs e){if(e.Key=="Enter")await Search();}
-    async Task Search(){ClearOrderSelection();_page=0;await Load();}
+    async Task ChangeView(){_nativeStatus="";await Search();}
+    async Task Search(){ClearOrderSelection();_page=0;_rows=[];_hasMore=false;await Load();}
     async Task Previous(){_page--;await Run(()=>LoadRows(false));}
     async Task Next(){_page++;await Run(()=>LoadRows(false));}
     Task Load()=>Run(()=>LoadRows());
-    async Task LoadRows(bool refreshPlanning=true){if(Kind=="orders" && refreshPlanning)await LoadPlanningOrders();using var r=await Http.GetAsync($"{BaseUrl}?page={_page}&search={Uri.EscapeDataString(_search)}&terminal={Uri.EscapeDataString(_terminal=="__unknown_terminal__"?"":_terminal)}&unknownTerminal={(_terminal=="__unknown_terminal__"?"true":"false")}"+(_status=="ready"?"&readyOnly=true":_status.Length>0?$"&status={_status}":""));await Check(r);var page=(await r.Content.ReadFromJsonAsync<NovaRecordPage>())!;_rows=page.Records;_hasMore=page.HasMore;_selectionAnchor=null;}
+    string StatusLabel(NovaManifestStatus status)=>_options.Statuses.Count(s=>s.Name.Equals(status.Name,StringComparison.OrdinalIgnoreCase))>1
+        ? $"{status.Name} ({status.Id})" : status.Name;
+    async Task WithOrderSpinner(Func<Task> load)
+    {
+        if (Kind != "orders" || EditorOnly) { await load(); return; }
+        _loadingOrders = true;
+        StateHasChanged();
+        try { await load(); }
+        finally { _loadingOrders = false; }
+    }
+    async Task LoadOptions()
+    {
+        using var response = await Http.GetAsync("api/v1/aurora/firebird/record-options");
+        await Check(response);
+        _options = (await response.Content.ReadFromJsonAsync<NovaRecordOptions>())!;
+    }
+    Task LoadRows(bool refreshPlanning=true) => WithOrderSpinner(() => FetchRows(refreshPlanning));
+    async Task FetchRows(bool refreshPlanning)
+    {
+        if(ShowPlanning && refreshPlanning)await LoadPlanningOrders();
+        var filter=_status switch
+        {
+            "ready"=>"&readyOnly=true",
+            "held" or "appointments"=>"&workQueue="+_status,
+            _=>_nativeStatus.Length>0?"&status="+_nativeStatus:""
+        };
+        var unknown=_terminal=="__unknown_terminal__";
+        using var r=await Http.GetAsync($"{BaseUrl}?page={_page}&search={Uri.EscapeDataString(_search)}&terminal={Uri.EscapeDataString(unknown?"":_terminal)}&unknownTerminal={(unknown?"true":"false")}{filter}");
+        await Check(r);
+        var page=(await r.Content.ReadFromJsonAsync<NovaRecordPage>())!;
+        _rows=page.Records;_hasMore=page.HasMore;_selectionAnchor=null;
+    }
     async Task Open(long id)=>await Run(async()=>{using var r=await Http.GetAsync($"{BaseUrl}/{id}");await Check(r);_record=(await r.Content.ReadFromJsonAsync<NovaRecordDocument>())!;_new=false;SetValues();await LoadOrderRouting();await LoadEquipmentProfile();});
     async Task New()=>await Run(async()=>{using var r=await Http.GetAsync($"{BaseUrl}/new");await Check(r);_record=(await r.Content.ReadFromJsonAsync<NovaRecordDocument>())!;_new=true;SetValues();_equipmentProfile="USA_5_DELIVERY";_equipmentProfileRevision=0;_equipmentProfileLoaded=true;await LoadOrderRouting();await LoadEquipmentProfile();});
     void Cancel(){_record=null;_new=false;_values=[];_error=_message=null;}
@@ -286,20 +385,30 @@ else { @recordContent }
         if(Kind=="orders" && _lineHaul && (string.IsNullOrWhiteSpace(_receivingTerminal) || _receivingTerminal==_values["header"].GetValueOrDefault("PB_LOCATION")))
             throw new FormatException("Choose a receiving terminal different from the starting terminal.");
         if(Kind=="fleet" && !_equipmentProfileLoaded)throw new FormatException("Reopen this equipment; its routing profile could not be loaded.");
+        if(Kind=="fleet" && _driverOptions is not null && _defaultDriverId is {} driverId && !TerminalDrivers.Any(d=>d.Id==driverId))
+            throw new FormatException("Choose a default driver from the truck's terminal or select No default driver.");
+        if(_gvwrLb is <=0 or >2000000)throw new FormatException("Enter a valid GVWR in pounds.");
         var selectedProfile=_equipmentProfile;
         var selectedEquipmentType=Kind=="fleet"?_equipmentTypeDetails?.WithFields(_values["header"]):null;
+        var interior=Kind=="fleet"?new InteriorMeasurements(Feet(_values["header"].GetValueOrDefault("EH_INT_LENGTH")),
+            Feet(_values["header"].GetValueOrDefault("EH_INT_WIDTH")),Feet(_values["header"].GetValueOrDefault("EH_INT_HEIGHT"))):null;
         var nativeValues=_values.ToDictionary(p=>p.Key,p=>new Dictionary<string,string?>(p.Value));
         if(selectedEquipmentType is not null)foreach(var key in EquipmentTypeTemplate.DimensionFields)nativeValues["header"][key]=selectedEquipmentType.Fields(true)[key];
+        else if(Kind=="fleet")
+            foreach(var key in EquipmentTypeTemplate.DimensionFields.Where(k=>k.StartsWith("EH_INT_")))
+                if(Feet(nativeValues["header"].GetValueOrDefault(key)) is {} feet)
+                    nativeValues["header"][key]=decimal.Round(feet,1,MidpointRounding.AwayFromZero).ToString(System.Globalization.CultureInfo.InvariantCulture);
         var input=new NovaRecordEdit(_record!.Revision,nativeValues){CoordinateParts=_coordinateParts.ToArray()};
         using var r=_new?await Http.PostAsJsonAsync(BaseUrl,input):await Http.PutAsJsonAsync($"{BaseUrl}/{_record.Id}",input);
         await Check(r);var saved=(await r.Content.ReadFromJsonAsync<NovaRecordDocument>())!;
-        if(_new){_search=_terminal=_status="";_page=0;}
+        if(_new){_search=_terminal=_status=_nativeStatus="";_page=0;}
         _record=saved;_new=false;SetValues();
         if(Kind=="fleet")
         {
             _equipmentTypeDetails=selectedEquipmentType;
+            interior?.Restore(_values["header"]);
             selectedEquipmentType?.RestoreExactDimensions(_values["header"]);
-            using var profileResponse=await Http.PutAsJsonAsync($"api/v1/aurora/firebird/equipment/{saved.Id}/routing-profile",new EquipmentRoutingProfileEdit(selectedProfile,_equipmentProfileRevision,saved.Revision){EquipmentType=selectedEquipmentType,DefaultDriverId=_defaultDriverId,SetDefaultDriver=true});
+            using var profileResponse=await Http.PutAsJsonAsync($"api/v1/aurora/firebird/equipment/{saved.Id}/routing-profile",new EquipmentRoutingProfileEdit(selectedProfile,_equipmentProfileRevision,saved.Revision){Interior=interior,GvwrLb=_gvwrLb,SetGvwr=true,EquipmentType=selectedEquipmentType,DefaultDriverId=_defaultDriverId,SetDefaultDriver=_driverOptions is not null});
             try{await Check(profileResponse);}
             catch(Exception ex){throw new FormatException("Nova equipment details were saved, but Aurora profile details were not. Retry Save: "+ex.Message);}
             var profile=(await profileResponse.Content.ReadFromJsonAsync<EquipmentRoutingProfile>())!;
@@ -320,7 +429,13 @@ else { @recordContent }
             if(saved.LocationWarnings.Length>0)_message=string.Join(" ",saved.LocationWarnings);
             else await OnClose.InvokeAsync();
         }
-        else {Cancel();_message=saved.LocationWarnings.Length>0?string.Join(" ",saved.LocationWarnings):"Saved.";await LoadRows();}
+        else
+        {
+            if(Kind=="orders" && _hold)_selectedOrders.Remove(saved.Id);
+            Cancel();_message=saved.LocationWarnings.Length>0?string.Join(" ",saved.LocationWarnings):"Saved.";
+            await LoadRows();
+            if(_rows.Length==0 && _page>0){_page--;await LoadRows(false);}
+        }
     });
     async Task Run(Func<Task> action){if(_busy)return;_busy=true;_error=_message=null;_errorLink=null;try{await action();}catch(Exception ex){_error=ex.Message;_errorLink=(ex as RecordErrorException)?.Link;}finally{_busy=false;}}
     static Task Check(HttpResponseMessage r)=>ApiResponse.Check(r);

@@ -98,10 +98,15 @@ public sealed class FleetSettings
         var deliveries = RoutingInput.Orders(request).ToArray();
         if (deliveries is not null)
         {
+            var updated = 0;
             foreach (var d in deliveries)
-                if (RoutingInput.CustomerTask(d) is JsonObject task)
-                    task["duration"] = ServiceMinutes * 60;
-            changes.Add($"service {ServiceMinutes} min x {deliveries.Length} orders");
+            {
+                if (RoutingInput.ReportOrder(request, RoutingInput.Text(d["id"])!)?["dwellInput"] is not null) continue;
+                if (RoutingInput.CustomerTask(d) is not JsonObject task) continue;
+                task["duration"] = ServiceMinutes * 60;
+                updated++;
+            }
+            changes.Add($"service {ServiceMinutes} min x {updated} orders");
         }
 
         var existing = (request["vehicles"] as JsonArray)?.Where(v => v is not null).Select(v => v!).ToList() ?? [];

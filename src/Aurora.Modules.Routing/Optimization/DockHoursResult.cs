@@ -17,7 +17,7 @@ public static class DockHoursResult
         response["unscheduledOrders"]??=new JsonArray();var missing=response["unscheduledOrders"]!.AsArray();
         var existing=RoutingInput.Items(missing).Select(o=>RoutingInput.Text(o["id"])).ToHashSet();var added=0;
         foreach(var id in blocked)
-            if(existing.Add(id)) { missing.Add(new JsonObject{["id"]=id,["schedulability"]=OrderAppointment.Issue(request,id) is not null ? "APPOINTMENT_REQUIRED" : "DOCK_HOURS",["details"]=new JsonArray(new JsonObject{["reason"]=PlanningEligibility.Issue(request,id)})});added++; }
+            if(existing.Add(id)) { missing.Add(new JsonObject{["id"]=id,["schedulability"]=OrderAppointment.Issue(request,id) is not null ? "APPOINTMENT_REQUIRED" : PlanningEligibility.RoadIssue(request,id) is not null ? "RESTRICTED_ROAD_ACCESS" : "DOCK_HOURS",["details"]=new JsonArray(new JsonObject{["reason"]=PlanningEligibility.Issue(request,id)})});added++; }
         response["metrics"]??=new JsonObject();
         response["metrics"]!["numberOfUnscheduledOrders"]=(response["metrics"]!["numberOfUnscheduledOrders"]?.GetValue<int>()??0)+added;
         return response.ToJsonString();

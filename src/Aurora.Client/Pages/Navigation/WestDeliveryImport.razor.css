@@ -1,0 +1,16 @@
+.west-delivery {
+    margin-bottom: 18px; padding: 18px 22px;
+    background: #fff; border: 1px solid #dce4ee; border-radius: 12px;
+    color: #213b5a;
+}
+summary { cursor: pointer; font-size: 16px; font-weight: 650; }
+p { line-height: 1.5; margin: 14px 0; }
+.fields { display: flex; flex-wrap: wrap; align-items: end; gap: 14px; }
+label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; max-width: 100%; }
+input, label ::deep input { max-width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #b4c7e0; border-radius: 6px; }
+[role=status] { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 0; }
+[role=status]:empty { display: none; }
+button { padding: 10px 16px; border-radius: 6px; border: 1px solid #2764e7; background: white; color: #184cab; }
+button:disabled { opacity: .55; }
+button:not(:disabled) { cursor: pointer; }
+.create { margin-top: 14px; background: #184cab; color: white; }

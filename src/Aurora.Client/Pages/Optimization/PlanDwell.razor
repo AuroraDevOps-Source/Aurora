@@ -1,0 +1,112 @@
+@using System.Text.Json
+@using System.Text.Json.Nodes
+
+@if (_orders.Count>0)
+{
+    <details class="edit-group">
+        <summary>Planned dwell by order · @_orders.Count orders · @_unclassified without a shipment type</summary>
+        <label class="field">Order<select value="@_id" @onchange="e=>Select(e.Value?.ToString())">
+            <option value="">Choose a PRO</option>
+            @foreach(var item in _orders){<option value="@item.Id">@item.Label</option>}
+        </select></label>
+        @if (_input is {} d)
+        {
+            <p>@d.Kind · @d.Pieces pieces · @d.Cubes cubes · Current handling @_current min</p>
+            <div class="master-fields">
+            @if(d.Kind!="Terminal")
+            {
+                <label class="field">Shipment<select @bind="d.Shipment" @bind:after="CheckService">
+                    <option>Unknown</option>
+                    @foreach(var type in FreightVocabulary.BillTypes){<option>@type</option>}
+                </select></label>
+            }
+            <label class="field">Service<select @bind="d.Service">
+                <option value="">Automatic</option>
+                @foreach(var rule in StopDwell.Standards(d.Kind).Keys.Where(s=>StopDwell.Allowed(d.Kind,d.Shipment,s))){<option>@rule</option>}
+            </select></label>
+            @if(d.Kind!="Terminal")
+            {
+                <label class="field">Pallets<InputNumber min="0" @bind-Value="d.Pallets" /></label>
+                <label class="field">White Glove product<select @bind="d.Product">
+                    <option value="">Unspecified</option>
+                    @if(d.Product!="" && !StopDwell.Products.Keys.Contains(d.Product,StringComparer.Ordinal)){<option>@d.Product</option>}
+                    @foreach(var product in StopDwell.Products.Keys){<option>@product</option>}
+                </select></label>
+                <label class="field">White Glove product minimum (minutes)<InputNumber min="0" max="1440" @bind-Value="d.ProductMinutes" /></label>
+                <label class="field">Stair flights<InputNumber min="0" @bind-Value="d.Flights" /></label>
+                <label class="field">Additional heavy units<InputNumber min="0" @bind-Value="d.ExtraHeavyUnits" /></label>
+                <label><input type="checkbox" @bind="d.Liftgate" /> Liftgate</label>
+                <label><input type="checkbox" @bind="d.Inside" /> Inside</label>
+                <label><input type="checkbox" @bind="d.Sort" /> Sort and count</label>
+                <label><input type="checkbox" @bind="d.HaulAway" /> Haul-away</label>
+                <label><input type="checkbox" @bind="d.Elevator" /> Elevator</label>
+                <label><input type="checkbox" @bind="d.LongCarry" /> Long carry</label>
+            }
+            </div>
+            @if (Preview(d) is {} estimate)
+            {
+                <p><strong>@estimate.Minutes.ToString("0.##") min</strong> · @(estimate.SetupSeconds/60d) per visit + @((estimate.TaskSeconds/60d).ToString("0.##")) per order</p>
+                <p>@estimate.Basis</p>
+                @if(d.Kind=="Terminal"){<p>Transfer time applies once to the shared receiving terminal visit.</p>}
+                <button type="button" class="primary-button" @onclick="Save">Apply dwell to this plan</button>
+            }
+            @if(_error!=null){<p role="alert">@_error</p>}
+            @if(_saved){<p role="status">Dwell updated. Optimize again to update the schedule.</p>}
+        }
+    </details>
+}
+
+@code {
+    [Parameter] public string? SourceJson {get;set;}
+    [Parameter] public EventCallback<string> OnApply {get;set;}
+    private readonly List<(string Id,string Label,JsonNode Data,double Minutes)> _orders=[];
+    private string? _id,_error,_loaded;
+    private DwellInput? _input;
+    private int _unclassified;
+    private bool _saved;
+    private double _current;
+    protected override void OnParametersSet()
+    {
+        if(_loaded==SourceJson)return;
+        _loaded=SourceJson;
+        _orders.Clear();
+        _unclassified=0;
+        if(SourceJson is null)return;
+        var root=RoutingInput.Parse(SourceJson);
+        foreach(var order in RoutingInput.Orders(root))
+        {
+            var id=RoutingInput.Text(order["id"])!;
+            var report=RoutingInput.ReportOrder(root,id);
+            if(report?["dwellInput"] is not {} data)continue;
+            var type=RoutingInput.Text(data["Shipment"]);
+            if(type=="Unknown")_unclassified++;
+            var code=RoutingInput.Text(report["nativeLoadType"]);
+            var label=$"{report["nativePro"]?.ToString()??id} · {report["shipToName"]} · {type}";
+            if(!string.IsNullOrWhiteSpace(code))label+=" · Nova "+code;
+            _orders.Add((id,label,data,(RoutingInput.CustomerTask(order)?["duration"]?.GetValue<double>()??0)/60));
+        }
+        Select(_id);
+    }
+    private void Select(string? id)
+    {
+        _saved=false;
+        var item=_orders.FirstOrDefault(o=>o.Id==id);
+        _id=item.Id;
+        _input=item.Data?.Deserialize<DwellInput>();
+        _current=Math.Round(item.Minutes,2);
+    }
+    private void CheckService()
+    {
+        if(_input is {} d && !StopDwell.Allowed(d.Kind,d.Shipment,d.Service))d.Service="";
+    }
+    private DwellEstimate? Preview(DwellInput d)
+    {
+        try { _error=null;return StopDwell.Calculate(d); }
+        catch(FormatException ex){_error=ex.Message;return null;}
+    }
+    private async Task Save()
+    {
+        await OnApply.InvokeAsync(StopDwell.Edit(SourceJson!,_id!,_input!));
+        _saved=true;
+    }
+}

@@ -1,0 +1,15 @@
+diff --git a/src/Aurora.Client/Pages/Shared/NovaMasters.razor b/src/Aurora.Client/Pages/Shared/NovaMasters.razor
+index a9157f5..50bf4fa 100644
+--- a/src/Aurora.Client/Pages/Shared/NovaMasters.razor
++++ b/src/Aurora.Client/Pages/Shared/NovaMasters.razor
+@@ -16,8 +16,8 @@ else
+     <div class="tms-selection"><h2>@(_new?(Kind=="terminals"?"Add terminal":"Add customer"):Kind=="terminals"?TerminalHeading:_record.Id)</h2>
+     @if (!_new && Kind=="terminals") { <DeleteRecordButton @key="_record.Id" RecordType="terminal" Name="@TerminalHeading" ButtonText="Delete" Disabled="@_busy" OnDelete="Delete" /> }
+     <button class="outline-button" disabled="@_busy" @onclick="Cancel">Cancel</button><button class="primary-button" disabled="@_busy" @onclick="Save">@(_busy?"Saving…":"Save")</button></div>
+-    @if(Kind=="customers" && !_new){<CustomerPlanningEditor @key="_record.Id" Code="@_record.Id" />}
+-    @if(Kind=="customers" && !_new){<DockHoursEditor @key="_record.Id" Code="@_record.Id" InitialAddress="@CustomerDockAddress" />}
++    @if(Kind=="customers" && !_new){<CustomerPlanningEditor @key="(nameof(CustomerPlanningEditor), _record.Id)" Code="@_record.Id" />}
++    @if(Kind=="customers" && !_new){<DockHoursEditor @key="(nameof(DockHoursEditor), _record.Id)" Code="@_record.Id" InitialAddress="@CustomerDockAddress" />}
+     <div class="edit-groups">
+     @foreach(var group in _record.Fields.Where(field => Kind=="terminals" || field.Kind is not ("latitude" or "longitude")).GroupBy(FieldGroup))
+     {

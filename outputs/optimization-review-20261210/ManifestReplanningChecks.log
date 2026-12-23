@@ -1,0 +1,102 @@
+PASS lock preserves notes and export receipt
+PASS note edits preserve lock
+PASS unlock preserves notes
+PASS lock history changes revision even after unlock
+PASS rejects Use Lock
+PASS includes assigned and empty compatible manifests; excludes locked, dispatched, started, delivered, other destination and other date
+PASS existing and selected orders merged
+PASS planning leaves native membership untouched
+PASS a Hold in another Nova database does not exclude this manifest
+PASS native held manifest stays outside unrelated planning
+PASS skipping native held freight preserves its existing membership
+PASS native held manifest keeps its truck reserved
+PASS clearing native Hold restores automatic manifest inclusion
+PASS orders can change trucks and sequence
+PASS rejects must remain scheduled
+PASS client cannot remove protected manifest list
+PASS rejects Keep the planning date
+PASS locked manifest truck excluded from fleet
+PASS rejects changed or was locked/dispatched
+PASS conflict saves nothing
+PASS rejects changed or was locked/dispatched
+PASS rejects changed or was locked/dispatched
+PASS rejects changed or is already manifested
+PASS failure after replacement starts rolls back assignments and membership
+PASS rejects reserved by another manifest
+PASS rollback restores original truck and driver
+PASS rollback restores original membership
+PASS save reuses manifest number with new truck
+PASS new optimized truck saved
+PASS old truck and driver assignments released
+PASS existing and new orders saved in optimized sequence
+PASS locked manifest and orders untouched
+PASS reused manifest retains dispatcher notes
+PASS lost response retry reuses committed export
+PASS split result fills existing empty manifest
+PASS simulated PostgreSQL failure after native commit
+PASS failed PostgreSQL transaction retains original local membership
+PASS PostgreSQL save reuses existing local manifest identity
+PASS PostgreSQL replaces membership and imports native-only orders
+PASS all old and new orders remain Routed
+PASS completed workspace save is idempotent
+PASS automatic consolidation accepts valid customer freight
+PASS full customer manifest overflows into a new manifest
+PASS customer loads are held and excluded from optimization
+PASS consolidation fills an existing manifest across dates
+PASS estimated cubes recorded without replacing actual order data
+PASS native actual cubes preserved
+PASS dispatcher note edits preserve consolidation settings
+PASS held manifest displays capacity and cannot dispatch
+PASS rejects changed
+PASS release permits dispatch without allowing further automatic filling
+PASS release retry is idempotent
+PASS customers and delivery addresses never mix
+PASS oversized and unknown-capacity orders wait for correction
+PASS repeated refresh cannot duplicate existing consolidation membership
+PASS customer consolidation excluded from ordinary reoptimization
+PASS multi-day truck stays reserved on an intermediate day
+PASS multi-day reservation ends after return date
+PASS rejects driver for truck FREE changed
+PASS rejects Driver DRIVER1 was reserved
+PASS export uses selected driver and per-plan hours despite different profile defaults
+PASS dispatch shows planned driver and native name
+PASS driver export retry is idempotent
+PASS creates new manifest when no compatible manifest was included
+PASS native planning reads custom company types with their explicitly selected PTV profile
+PASS type export rollback leaves native orders unassigned
+PASS reproduces the legacy blank-equipment collision during Finish
+PASS failed Finish rolls back every Aurora manifest
+PASS failed Finish leaves the original plan recoverable
+PASS Finish saves multiple typed routes with physical equipment unassigned
+PASS Finish recovers the original Nova manifest numbers
+PASS saved manifests retain separate route identities and equipment requirements
+PASS recovered manifests contain every scheduled order exactly once
+PASS repeated Finish returns the same Aurora manifests
+PASS recovery and retries create no duplicate Nova manifests
+PASS duplicate route remains blocked after physical equipment changes
+PASS local Finish saves multiple unassigned typed manifests and requirements
+PASS local typed Finish is idempotent
+PASS type optimization and export create no placeholder equipment records
+PASS typed manifests are created without physical equipment
+PASS native manifest retains immutable type capacity
+PASS type export retry returns the same manifest
+PASS committed type export remains recoverable after a catalog edit
+PASS equipment can save and reload a company-created type and its PTV profile through the native service
+PASS dispatch shows type requirement and unassigned equipment
+PASS dispatch offers matching units and rejects untyped units
+PASS assignment endpoint rejects incompatible physical equipment
+PASS dispatcher assigns actual equipment after manifest creation
+PASS a physical unit cannot serve overlapping typed manifests
+PASS physical assignment preserves planned equipment requirements
+PASS local dispatch requires actual equipment
+PASS local assignment restores requirements removed by a browser edit
+PASS local dispatch rejects reduced equipment capacity
+PASS local dispatch prevents double booking a physical unit
+PASS native type deletion succeeds while equipment still uses the type
+PASS type deletion retains the equipment's saved type snapshot
+PASS existing native equipment remains editable after its catalog type is deleted
+PASS truck deletion rollback keeps its type assignment
+PASS deleting the assigned truck does not restore its deleted type
+PASS type deletion preserves existing manifest requirement snapshots
+PASS native assignment rejects a type deleted since the equipment editor opened
+101 manifest replanning checks passed.

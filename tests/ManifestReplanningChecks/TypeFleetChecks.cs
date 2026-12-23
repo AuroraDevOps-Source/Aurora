@@ -61,7 +61,12 @@ static class TypeFleetChecks
             await db.ExecuteAsync("INSERT INTO EQUIP_HEADER(EH_ID,EH_UNIT_ID,EH_UNIT_TYPE,EH_DOMICILE,EH_MAX_WEIGHT,EH_MAX_CUBE,EH_TOT_FIXED_COST_HR,EH_TOT_VAR_COST_MI) VALUES(@id,@name,@kind,'101',10000,1000,0,1)",new{id,name,kind});
         await db.ExecuteAsync("INSERT INTO DRIVER_HEADER(DH_ID,DH_FIRST_NAME,DH_LAST_NAME) VALUES(802,'Type','Driver')");
         var unitRecord=await source.ReadRecord("fleet",800,default);
-        var profile=await source.SaveEquipmentProfile(800,new(required.RoutingProfile,0,unitRecord.Revision){EquipmentType=template},default);
+        var profile=await source.SaveEquipmentProfile(800,new(required.RoutingProfile,0,unitRecord.Revision){EquipmentType=template,DefaultDriverId=802,SetDefaultDriver=true},default);
+        var editor=await source.ReadDispatch(first,default);
+        check(editor.SuggestedTruck(802)==800 && editor.SuggestedDriver(800)==802 && editor.TruckId is null,"the editor suggests the default driver and compatible truck without assigning them");
+        await db.ExecuteAsync("UPDATE DRIVER_HEADER SET DH_ASG_TRACTOR=801 WHERE DH_ID=802");
+        check((await source.ReadDispatch(first,default)).SuggestedTruck(802) is null,"a conflicting native assignment requires manual selection");
+        await db.ExecuteAsync("UPDATE DRIVER_HEADER SET DH_ASG_TRACTOR=NULL WHERE DH_ID=802");
         check(profile.EquipmentType?.Code==template.Code&&(await source.ReadEquipmentProfile(800,default)).Profile==required.RoutingProfile,"equipment can save and reload a company-created type and its PTV profile through the native service");
         await using var dispatchTx=db.BeginTransaction();
         var document=await source.DispatchDocument(db,dispatchTx,first,false,default);

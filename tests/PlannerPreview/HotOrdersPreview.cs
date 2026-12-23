@@ -13,7 +13,19 @@ public sealed partial class PreviewHttp
         HttpResponseMessage Ok(object value)=>new(HttpStatusCode.OK){Content=JsonContent.Create(value)};
         DateTime? AppointmentTime(long id,string key)=>DateTime.TryParse(hotDocuments.GetValueOrDefault(id)?.Parts.SelectMany(p=>p.Fields).FirstOrDefault(f=>f.Key==key)?.Value,out var time)?time:null;
         if(path=="/api/v1/tms/orders")return Ok(hotFlags.Select(p=>new TmsOrder{Id=$"FB-{p.Key}",SourceId=SourceId,Customer=$"Customer {p.Key}",TerminalCode="KC",Hot=p.Value.Hot,Hold=p.Value.Hold,AppointmentRequired=p.Value.AppointmentRequired,Latitude=39.1,Longitude=-94.5,Weight=100,Cube=10,Pieces=1}).ToArray());
-        if(path=="/api/v1/aurora/firebird/records/orders")return Ok(new NovaRecordPage(hotFlags.Select(p=>new NovaRecordSummary(p.Key,p.Key.ToString(),p.Key==91001?"Priority freight":p.Key==91002?"Standard freight":"Waiting for release","KC","Ready"){Hot=p.Value.Hot,Hold=p.Value.Hold,AppointmentRequired=p.Value.AppointmentRequired,AppointmentFrom=AppointmentTime(p.Key,"OPS_APPT_LOW"),AppointmentTo=AppointmentTime(p.Key,"OPS_APPT_HIGH"),TimeZone="America/Chicago"}).ToArray(),false));
+        if(path=="/api/v1/aurora/firebird/records/orders")
+        {
+            var query=Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(request.RequestUri.Query);
+            var rows=hotFlags.Select(p=>new NovaRecordSummary(p.Key,p.Key.ToString(),p.Key==91001?"Priority freight":p.Key==91002?"Standard freight":"Waiting for release","KC","Ready"){Hot=p.Value.Hot,Hold=p.Value.Hold,AppointmentRequired=p.Value.AppointmentRequired,AppointmentFrom=AppointmentTime(p.Key,"OPS_APPT_LOW"),AppointmentTo=AppointmentTime(p.Key,"OPS_APPT_HIGH"),TimeZone="America/Chicago"});
+            rows=query.GetValueOrDefault("workQueue").ToString() switch
+            {
+                "held"=>rows.Where(r=>r.Hold),
+                "appointments"=>rows.Where(r=>!r.Hold && OrderAppointment.Missing(r)),
+                _ when query.GetValueOrDefault("readyOnly")=="true"=>rows.Where(r=>!r.Hold && !OrderAppointment.Missing(r)),
+                _=>rows
+            };
+            return Ok(new NovaRecordPage(rows.ToArray(),false));
+        }
         if(path.Split('/',StringSplitOptions.RemoveEmptyEntries) is ["api","v1","aurora","firebird","orders",var routingId,"routing"] && long.TryParse(routingId,out var id) && hotFlags.ContainsKey(id))
         {
             if(request.Method==HttpMethod.Put)

@@ -14,6 +14,40 @@ public sealed partial class FirebirdRoutingSource
         var rows=await db.QueryAsync<CustomerPolicyRow>(new CommandDefinition("SELECT customer_code AS Code,settings::text AS Settings,revision FROM aurora_customer_planning WHERE tenant_id=@TenantId AND source_key=@SourceKey",new{tenant.TenantId,Options.SourceKey},tx,cancellationToken:ct));
         return rows.ToDictionary(r=>r.Code,r=>{var p=JsonSerializer.Deserialize<CustomerPlanning>(r.Settings)!;p.Revision=r.Revision;return p;},StringComparer.OrdinalIgnoreCase);
     }
+    private sealed class ServiceVisit
+    {
+        public string AccountCode {get;set;}="";
+        public DateTime Arrival {get;set;}
+        public DateTime Departure {get;set;}
+        public decimal? Pieces {get;set;}
+        public decimal? Pounds {get;set;}
+    }
+    private async Task LearnServiceTimes(FirebirdSql.Data.FirebirdClient.FbConnection fb,
+        FirebirdSql.Data.FirebirdClient.FbTransaction tx,SourceOrder[] rows,CancellationToken ct)
+    {
+        var accounts=rows.Where(r=>r.StopKind=="D" && r.Policy?.LearningBasis is "piece" or "lb")
+            .Select(r=>r.CustomerCode!).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var now=TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,TimeZoneInfo.FindSystemTimeZoneById(Options.TimeZoneId)).DateTime;
+        foreach(var codes in accounts.Chunk(400))
+        {
+            var visits=await fb.QueryAsync<ServiceVisit>(new CommandDefinition("""
+                SELECT TRIM(s.OPS_ACCTID) AS AccountCode,s.OPS_ARRIVE_TIME AS Arrival,s.OPS_DEPART_TIME AS Departure,
+                       h.PBTPIECE AS Pieces,h.PBTWEIGH AS Pounds
+                FROM OPS_STOP_REC s JOIN OPS_HEADER h ON h.PB_ID=s.OPS_ORDER_ID
+                WHERE s.OPS_TYPE='D' AND s.OPS_ACCTID IN @codes AND h.PB_DT_CANC IS NULL
+                  AND s.OPS_DELIVERED_TIME IS NOT NULL AND s.OPS_ARRIVE_TIME>=@since
+                  AND s.OPS_DEPART_TIME>s.OPS_ARRIVE_TIME AND s.OPS_DEPART_TIME<=@untilTime
+                """,new{codes,since=now.AddDays(-90),untilTime=now},tx,cancellationToken:ct));
+            foreach(var group in visits.GroupBy(v=>v.AccountCode,StringComparer.OrdinalIgnoreCase))
+            {
+                var targets=rows.Where(r=>r.StopKind=="D" && group.Key.Equals(r.CustomerCode,StringComparison.OrdinalIgnoreCase)).ToArray();
+                if(targets.FirstOrDefault()?.Policy is not {} p)continue;
+                var rate=p.LearnRate(group.GroupBy(v=>(v.Arrival,v.Departure)).Select(g=>
+                    ((g.Key.Departure-g.Key.Arrival).TotalMinutes,(double)g.Sum(v=>(p.LearningBasis=="piece"?v.Pieces:v.Pounds)??0))));
+                foreach(var target in targets)target.LearnedRate=rate;
+            }
+        }
+    }
     private sealed record CustomerPolicyRow(string Code,string Settings,int Revision);
     public async Task RejectConsolidationOrders(string json,CancellationToken ct)
     {

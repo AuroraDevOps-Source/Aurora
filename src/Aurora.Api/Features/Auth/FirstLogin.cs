@@ -22,6 +22,7 @@ public static class FirstLogin
 
         // AddPasswordAsync persists both the new hash and the flag with Identity's concurrency check.
         user.InvitationPending = false;
+        user.EmailConfirmed = true;
         return await users.AddPasswordAsync(user, newPassword);
     }
 

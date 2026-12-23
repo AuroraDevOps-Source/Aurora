@@ -26,7 +26,6 @@ else if (_selected is null)
         <button class="text-button" disabled="@_busy" @onclick="Clear">Clear filters</button>
         <button class="primary-button" disabled="@_busy" @onclick="New">Add manifest</button>
     </div>
-    <p class="preview-footnote">Press Enter or click Search. Date filters apply when search is blank.</p>
     <div class="tms-selection"><strong>@Visible.Count() manifests</strong>@if(_appliedSearch.Length>0){<span>Search: @_appliedSearch · All dates</span>}</div>
     @if (_busy) { <p role="status">Loading manifests…</p> }
     <div class="manifest-table-wrap tms-crud-grid"><table class="manifest-table">

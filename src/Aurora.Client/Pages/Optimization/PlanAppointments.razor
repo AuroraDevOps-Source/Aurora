@@ -67,7 +67,7 @@ else if (IsOpen)
                     @if (!_adding) { <h3>@(Inline ? _customers.FirstOrDefault(c => c.Key == _id)?.Name : _id)</h3> }
                     <PlannerTime Label="Appointment start" @bind-Value="_start" AutomaticOffset="true" DefaultOffset="@PlanOffset" />
                     <PlannerTime Label="Appointment end" @bind-Value="_end" AutomaticOffset="true" DefaultOffset="@PlanOffset" />
-                    <label class="field"><span>Service time (minutes per order)</span><InputNumber @bind-Value="_service" min="0" max="1440" /></label>
+                    <label class="field"><span>Handling minutes per order (excludes shared setup)</span><InputNumber @bind-Value="_service" min="0" max="1440" /></label>
                     <div class="planning-tools"><button disabled="@_saving" class="primary-button" @onclick="() => Save(false)">@(Inline ? "Save appointment" : "Apply to plan")</button>@if (Inline) { <button class="outline-button" @onclick="CancelEdit">Cancel</button> } else { <button class="outline-button" @onclick="() => Save(true)">Clear appointment</button> }</div>
     </div>;
     [Parameter] public bool Inline { get; set; }

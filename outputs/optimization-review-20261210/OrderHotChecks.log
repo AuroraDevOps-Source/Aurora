@@ -1,0 +1,36 @@
+PASS Hot participates in PTV's first scheduling objective
+PASS ordinary freight receives a secondary incentive to ship
+PASS explicit optional-order economics are preserved
+PASS provider priority is applied only to a copy with the sidecar removed
+PASS plans without Hot retain the normal provider objective
+PASS manual removal of Hot is rejected
+PASS prepared requests reject client-supplied exclude for Hot
+PASS prepared requests reject client-supplied left-off for Hot
+PASS missing Hot is detected from actual route tasks even without a dropped-order entry
+PASS an incomplete plan cannot be accepted
+PASS manual route additions keep unscheduled Hot eligible while preserving ordinary left-off decisions
+PASS solver incentive does not appear as estimated operating cost
+PASS automatic selection cannot favor a shorter plan that omits Hot
+PASS database checks use the tenant-scoped application role
+PASS saving and reopening round-trips Hot with false as default
+PASS Hot is outside synchronized business details
+PASS business-data synchronization cannot clear the routing flag
+PASS new planning drafts load current Hot flags
+PASS server restores flags from saved identities on every run
+PASS acceptance checks current mandatory freight
+PASS Finish rejects missing Hot even if candidate acceptance is bypassed
+PASS partial route acceptance cannot omit the Hot truck
+PASS Hot marked after optimization blocks stale acceptance
+PASS Hot marked after optimization blocks stale manifest creation
+PASS reopening a draft refreshes the current Hot flags
+PASS all rejected results leave no partial manifests
+PASS Hot never overrides Hold
+PASS a feasible plan ships Hot while ordinary freight may remain unrouted
+PASS successful manifest creation remains idempotent
+PASS native Hot applies to both pickup and delivery work
+PASS client changes cannot replace the saved Nova identity used for Hot
+PASS Hot cannot leak across tenants
+PASS Hot cannot leak across Nova databases
+PASS cached native grid rows read the live Hot setting
+PASS clearing native Hot immediately restores normal grid rows
+35 Hot order checks passed.

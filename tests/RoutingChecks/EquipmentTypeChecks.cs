@@ -5,6 +5,20 @@ static class EquipmentTypeChecks
 {
     public static void Run(Action<bool,string> check)
     {
+        check(EquipmentTypeTemplate.Cube(180,90,78)==731 && EquipmentTypeTemplate.Cube(null,90,78)==null,"inch dimensions produce whole cubic feet only when complete");
+        var exact=new InteriorMeasurements(190m/12,91m/12,80m/12);
+        var rounded=exact.AsDimensions().Fields(true);
+        exact.Restore(rounded);
+        check(decimal.Round(decimal.Parse(rounded["EH_INT_WIDTH"]!,System.Globalization.CultureInfo.InvariantCulture)*12,3)==91,"unit dimensions retain exact inches across Nova rounding");
+        check(RoadRouteRequestDto.WeightQuery(null)=="" && RoadRouteRequestDto.WeightQuery(26000).Contains("[totalPermittedWeight]=11794"),"GVWR converts pounds to kilograms and preserves missing ratings");
+        var account=new CustomerPlanning();
+        check(account.ServiceSeconds(900,1,10,2,null)==900,"blank service falls back to configured seconds");
+        account.FixedServiceMinutes=5;account.LearningBasis="piece";
+        check(account.LearnRate([(25,10),(20,5)])==null && account.ServiceSeconds(900,10,1,1,null)==300,"sparse visits use fixed service");
+        var rate=account.LearnRate([(25,10),(20,5),(6,1),(0,3),(15,0)]);
+        check(rate==2 && account.ServiceSeconds(900,10,1,1,rate)==1500,"median handling rate excludes invalid samples and adds fixed time once");
+        account.LearningBasis="lb";account.RequireTwic=true;account.RequireNcic=true;
+        check(account.ServiceSeconds(900,1,20,1,rate)==2700 && account.RequiredCredentials().SequenceEqual(new[]{"TWIC","NCIC"}),"weight rate and multiple account qualifications");
         var supplied=new EquipmentTypeTemplate{Code="28 TDRY",Description="28' Pup Dry Van Trailer",InteriorWidth=8.17m,InteriorHeight=8.25m,ExteriorLength=40,Cubes=819,EmptyWeight=null,Payload=5000,PerMile=2.68m,Axles=2};
         supplied.Validate();var fields=supplied.Fields();
         check(fields["EH_INT_WIDTH"]=="8.17"&&fields["EH_INT_HEIGHT"]=="8.25"&&fields["EH_MAX_CUBE"]=="819"&&fields["EH_LENGTH"]=="40","equipment defaults preserve supplied precision, explicit cube and exterior length");

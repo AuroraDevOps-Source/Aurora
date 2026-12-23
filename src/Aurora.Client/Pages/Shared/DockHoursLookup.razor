@@ -1,28 +1,35 @@
 @inject HttpClient Http
-<div class="dock-hours-lookup">
-    <strong>Dock hours</strong>
-    @if(NotApplied){<p>Customer dock hours apply to final delivery, not the terminal transfer.</p>}
-    else if(_error is not null){<p role="alert">@_error</p>}
-    else if(_busy){<p>Loading dock hours…</p>}
-    else if(_settings?.Locations.SingleOrDefault(l=>l.Address.Key==Address.Key) is {} location)
-    {
-        <p>@location.Schedule.Summary</p>
-        @foreach(var exception in location.Schedule.Exceptions.OrderBy(e=>e.Date)){<div>@exception.Date.ToString("MMM d, yyyy"): @DockHoursSchedule.Format(exception.Windows)</div>}
-        <small>Optimization must fit unloading within these windows and any confirmed appointment.</small>
-    }
-    else{<p>No dock schedule is saved for this delivery account and address.</p>}
-    <small>Manage recurring hours under Customers → Dock hours.</small>
-</div>
+@if (!NotApplied && _error is not null)
+{
+    <p role="alert">@_error</p>
+}
+else if (_settings?.Locations.SingleOrDefault(l => l.Address.Key == Address.Key) is {} location)
+{
+    <div class="dock-hours-lookup">
+        <strong>Dock hours</strong>
+        @if (NotApplied)
+        {
+            <p>Customer dock hours apply to final delivery, not the terminal transfer.</p>
+        }
+        else
+        {
+            <p>@location.Schedule.Summary</p>
+            @foreach(var exception in location.Schedule.Exceptions.OrderBy(e=>e.Date)){<div>@exception.Date.ToString("MMM d, yyyy"): @DockHoursSchedule.Format(exception.Windows)</div>}
+            <small>Optimization must fit unloading within these windows and any confirmed appointment.</small>
+        }
+        <small>Manage recurring hours under Customers → Dock hours.</small>
+    </div>
+}
 @code {
     [Parameter] public string Code {get;set;}="";
     [Parameter] public DockAddress Address {get;set;}=new();
     [Parameter] public bool NotApplied {get;set;}
-    CustomerDockHours? _settings;string? _loaded,_error;bool _busy;
+    CustomerDockHours? _settings;string? _loaded,_error;
     protected override async Task OnParametersSetAsync()
     {
         if(_loaded==Code)return;var code=_loaded=Code;_settings=null;_error=null;
-        if(string.IsNullOrWhiteSpace(code)){_busy=false;return;}_busy=true;
+        if(string.IsNullOrWhiteSpace(code))return;
         try{using var r=await Http.GetAsync($"api/v1/aurora/customers/{Uri.EscapeDataString(code)}/dock-hours");await ApiResponse.Check(r);var settings=await r.Content.ReadFromJsonAsync<CustomerDockHours>();if(code==_loaded)_settings=settings;}
-        catch(Exception e){if(code==_loaded)_error=e.Message;}finally{if(code==_loaded)_busy=false;}
+        catch(Exception e){if(code==_loaded)_error=e.Message;}
     }
 }

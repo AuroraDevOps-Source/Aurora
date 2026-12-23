@@ -49,7 +49,7 @@ public static class TypeFleetPlanning
                 var vehicle=EquipmentPlanning.Vehicle(type,id,RoutingInput.Text(prototype["start"]?["locationId"])!,
                     start,end);
                 vehicle["end"]!["locationId"]=prototype["end"]?["locationId"]?.DeepClone()??prototype["start"]?["locationId"]?.DeepClone();vehicles.Add(vehicle);
-                metadata[id]=new JsonObject{["equipmentType"]=type.Code};
+                metadata[id]=new JsonObject{["equipmentType"]=type.Code,["gvwrLb"]=type.GvwrLb};
             }
         }
         root["vehicles"]=vehicles;root.Remove("routes");root["reporting"]??=new JsonObject();
@@ -78,7 +78,7 @@ public static class TypeFleetPlanning
             var start=RoutingInput.Text(vehicle["start"]?["locationId"])!;var end=RoutingInput.Text(vehicle["end"]?["locationId"])!;
             if(!locations.Contains(start)||!locations.Contains(end))throw new FormatException("Choose valid start and return locations.");
             var fresh=EquipmentPlanning.Vehicle(type,id,start,RoutingInput.Text(vehicle["start"]?["earliestStartTime"])!,RoutingInput.Text(vehicle["end"]?["latestEndTime"])!);
-            fresh["end"]!["locationId"]=end;rebuilt.Add(fresh);reports[id]=new JsonObject{["equipmentType"]=type.Code};
+            fresh["end"]!["locationId"]=end;rebuilt.Add(fresh);reports[id]=new JsonObject{["equipmentType"]=type.Code,["gvwrLb"]=type.GvwrLb};
         }
         if(rebuilt.Count==0)throw new FormatException("Select at least one equipment type.");
         if(rebuilt.Count>MaximumRouteSlots)throw new FormatException("This plan exceeds the optimizer's 1,000 route limit. Select fewer equipment types or plan a smaller batch.");
@@ -103,12 +103,13 @@ public static class TypeFleetPlanning
         ExteriorLength=(double?)t.ExteriorLength,ExteriorWidth=(double?)t.ExteriorWidth,ExteriorHeight=(double?)t.ExteriorHeight,
         LengthWithPower=(double?)t.LengthWithPower,Axles=t.Axles,CargoType=t.FreightType,LoadPosition=t.LoadingAccess,
         PerHour=0,PerKilometer=(double?)t.PerMile/1.609344,
-        RoutingProfile=t.Profile()
+        RoutingProfile=t.Profile(),GvwrLb=t.GvwrLb
     };
 
     public static string? Incompatible(EquipmentTypeDto required,EquipmentTypeDto actual)
     {
         if((actual.PlanningTypeCode??actual.Code)!=(required.PlanningTypeCode??required.Code))return $"Requires {required.PlanningTypeCode??required.Code}. Set the matching equipment type in Fleet Management.";
+        if(required.GvwrLb is {} rating && (actual.GvwrLb is null || actual.GvwrLb>rating))return "Verify the truck GVWR and replan for the heavier vehicle.";
         if(actual.PowerOnly||actual.RoutingProfile!=required.RoutingProfile)return "The routing profile differs from the planned equipment type. Replan before assigning this unit.";
         if(!(actual.Weight>=required.Weight)||!(actual.Cubes>=required.Cubes))return "This unit has less capacity than the planned equipment type. Replan with its actual capacity.";
         if(required.Pallets is not null && !(actual.Pallets>=required.Pallets))return "This unit has fewer pallet positions than the planned equipment type.";

@@ -74,13 +74,14 @@ public sealed partial class FirebirdRoutingSource(NpgsqlConnectionFactory factor
         var terminals = await ReadTerminals(ct);
         foreach(var row in rows)row.PlanningState=PlanningState(row);
         var lanes = (await fb.QueryAsync<NovaTerminalLane>(new CommandDefinition("SELECT TRIM(TS_ORIGLOC) AS Origin, TRIM(TS_DESTLOC) AS Destination, TRIM(TS_VIA1) AS Via1, TRIM(TS_VIA2) AS Via2 FROM TERMINALSERVICE",transaction:read,cancellationToken:ct))).ToArray();
-        await read.RollbackAsync(ct);
         var warnings = new List<string>();
         var duplicateIds = rows.GroupBy(r => r.NativeId).Where(g => g.Count() != 1).Select(g => g.Key).ToHashSet();
         if (duplicateIds.Count > 0) warnings.Add($"{duplicateIds.Count} orders have multiple eligible stops and need review before routing.");
         rows = rows.Where(r => !duplicateIds.Contains(r.NativeId)).ToArray();
         var policies=await CustomerPolicies(pg,tx,ct);
-        foreach(var row in rows)row.Policy=policies.GetValueOrDefault(row.CustomerCode??"");
+        await LoadDwellInputs(fb,read,rows,policies,ct);
+        await LearnServiceTimes(fb,read,rows,ct);
+        await read.RollbackAsync(ct);
         // A per-order receiving override describes the completed leg, not a new B-to-B trip.
         foreach(var received in rows.Where(r=>r.ReceivedAtTerminal==1))
             await pg.ExecuteAsync(new CommandDefinition("""
@@ -187,11 +188,9 @@ public sealed partial class FirebirdRoutingSource(NpgsqlConnectionFactory factor
         foreach (var row in rows)
         {
             var location=new JsonObject { ["id"] = row.Id, ["latitude"] = row.Latitude, ["longitude"] = row.Longitude };
-            if(row.Policy?.SetupMinutes is {} setup)location["stopProperties"]=new JsonObject{["preparationDuration"]=(int)Math.Round(setup*60)};
             locations.Add(location);
-            var duration=row.Policy is {} policy && (policy.MinutesPerPiece is not null || policy.MinutesPerCube is not null) && (policy.MinutesPerCube is not >0 || row.PlanningCube is >0) && (policy.MinutesPerPiece is not >0 || row.Pieces is >0)
-                ? (int)Math.Ceiling(60*((policy.MinutesPerPiece??0)*(double)(row.Pieces??0)+(policy.MinutesPerCube??0)*(double)(row.PlanningCube??0))) : Options.ServiceSeconds;
-            (row.StopKind=="P"?pickups:deliveries).Add(new JsonObject { ["id"] = row.Id, [row.StopKind=="P"?"pickup":"delivery"] = new JsonObject { ["locationId"] = row.Id, ["duration"] = duration },
+            var task=new JsonObject { ["locationId"] = row.Id };
+            (row.StopKind=="P"?pickups:deliveries).Add(new JsonObject { ["id"] = row.Id, [row.StopKind=="P"?"pickup":"delivery"] = task,
                 ["properties"] = new JsonObject { ["loads"] = new JsonArray(
                     new JsonObject { ["dimension"] = "weight", ["value"] = row.Weight ?? 0 },
                     new JsonObject { ["dimension"] = "volume", ["value"] = row.PlanningCube ?? 0 }) } });
@@ -210,6 +209,10 @@ public sealed partial class FirebirdRoutingSource(NpgsqlConnectionFactory factor
             report["planningCubes"]=row.PlanningCube;
             report["keepTogether"]=row.Policy?.KeepDeliveriesTogether??false;
             report["destinationKey"]=string.Join("|",new[]{row.StopKind,row.CustomerCode,row.Address,row.Address2,row.Address3,row.City,row.State,row.PostalCode,row.Country}).Trim().ToUpperInvariant();
+            if(row.ReceivingTerminal is {} terminal)report["destinationKey"]="TERMINAL|"+terminal;
+            report["nativeLoadType"]=row.LoadType;
+            report["billToCode"]=row.BillToCode;
+            StopDwell.Apply(location,task,report,DwellFor(row));
             reports[row.Id] = report;
         }
         var startTime = LocalTime(DateTime.Today.AddHours(6));
@@ -229,9 +232,14 @@ public sealed partial class FirebirdRoutingSource(NpgsqlConnectionFactory factor
         public long? StatusId {get;set;}
         public string? CustomerCode {get;set;}
         public string? BillToCode {get;set;}
+        public string? LoadType {get;set;}
+        public string? Product {get;set;}
+        public int? Pallets {get;set;}
+        public CustomerPlanning? BillToPolicy {get;set;}
         public string? DestinationTerminal {get;set;}
         public string? ReceivingTerminal {get;set;}
         public string? PlanningState {get;set;}
+        public double? LearnedRate {get;set;}
         public CustomerPlanning? Policy {get;set;}
         public decimal? PlanningCube => Policy?.PlanningCubes(Cube,Pieces) ?? (Cube is >0 ? Cube:null);
         public long NativeId { get; set; }

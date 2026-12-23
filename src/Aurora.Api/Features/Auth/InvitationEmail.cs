@@ -26,11 +26,12 @@ public sealed class ResendInvitationEmail(HttpClient http, IConfiguration config
             return new(false, "Invitation email is not configured. Configure RESEND_API_KEY and Resend__PublicOrigin, then use Send invitation.");
         }
 
-        var loginUrl = new Uri(uri, "/login?changePassword=true").AbsoluteUri;
+        var loginUrl = new Uri(uri, password is null ? "/login" : "/login?changePassword=true").AbsoluteUri;
         if (invitationToken is not null)
             loginUrl = new Uri(uri, "/login#invite="+Uri.EscapeDataString(invitationToken)).AbsoluteUri;
-        var credentialText = password is null ? "Use the password provided by your administrator." : $"Password: {password}";
-        var credentialHtml = password is null ? "<p>Use the password provided by your administrator.</p>" : $"<p>Password: <code>{WebUtility.HtmlEncode(password)}</code></p>";
+        var credentialText = password is null ? "Sign in with your existing Aurora password. Your administrator has granted company access." : $"Password: {password}";
+        var credentialHtml = password is null ? "<p>Sign in with your existing Aurora password. Your administrator has granted company access.</p>" : $"<p>Password: <code>{WebUtility.HtmlEncode(password)}</code></p>";
+        var action = password is null ? "Sign in" : "Sign in and change your password";
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.resend.com/emails");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key.Trim());
         request.Headers.Add("Idempotency-Key", $"user-invitation/{userId}/{Guid.NewGuid():N}");
@@ -38,9 +39,9 @@ public sealed class ResendInvitationEmail(HttpClient http, IConfiguration config
         {
             from = "Aurora <alerts@aurorasoftware.com>",
             to = new[] { email },
-            subject = "Your Aurora account is ready — sign in and change your password",
-            text = $"Username: {userName}\n{credentialText}\n\nSign in and change your password: {loginUrl}",
-            html = $"<h1>Welcome to Aurora</h1><p>Username: <strong>{WebUtility.HtmlEncode(userName)}</strong></p>{credentialHtml}<p><a href=\"{WebUtility.HtmlEncode(loginUrl)}\">Sign in and change your password</a></p>"
+            subject = $"Your Aurora account is ready — {action}",
+            text = $"Username: {userName}\n{credentialText}\n\n{action}: {loginUrl}",
+            html = $"<h1>Welcome to Aurora</h1><p>Username: <strong>{WebUtility.HtmlEncode(userName)}</strong></p>{credentialHtml}<p><a href=\"{WebUtility.HtmlEncode(loginUrl)}\">{action}</a></p>"
         });
         try
         {

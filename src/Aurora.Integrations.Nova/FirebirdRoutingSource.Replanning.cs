@@ -111,13 +111,20 @@ public sealed partial class FirebirdRoutingSource
             """,new{origin=origin.Code,destination=destination?.Code??origin.Code,date=date.ToDateTime(TimeOnly.MinValue)},tx,cancellationToken:ct));
         var snapshots=new List<ReplanSnapshot>();
         foreach(var id in ids)if(await Snapshot(db,tx,id,false,ct) is {} snapshot)snapshots.Add(snapshot);
+        // Keep the entire existing manifest intact when any member is on Hold.
+        // It stays booked outside this plan; Hold still rejects explicitly selected freight.
+        var held=await HeldOrderIds(snapshots.SelectMany(s=>s.Orders).Select(o=>o.NativeId).Distinct().ToArray(),ct);
+        snapshots.RemoveAll(s=>s.Orders.Any(o=>held.Contains(o.NativeId)));
         var root=RoutingInput.Parse(request);
         var existing=snapshots.SelectMany(s=>s.Orders).ToArray();
-        if(existing.Any(o=>!string.IsNullOrWhiteSpace(o.CustomerCode)))
+        if(existing.Length>0)
         {
             await using var pg=await factory.OpenConnectionAsync(ct);
             var policies=await CustomerPolicies(pg,null,ct);
-            foreach(var order in existing)order.Policy=policies.GetValueOrDefault(order.CustomerCode??"");
+            await LoadDwellInputs(db,tx,existing,policies,ct);
+            if(destination is not null && destination.Code!=origin.Code)
+                foreach(var order in existing.Where(o=>o.StopKind=="D"))order.ReceivingTerminal=destination.Code;
+            await LearnServiceTimes(db,tx,existing,ct);
         }
         if(existing.Length>0)
         {

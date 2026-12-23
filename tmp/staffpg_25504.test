@@ -1,0 +1,137 @@
+PASS existing staff administrator migrates to AuroraAdmin
+PASS customer administrator is never promoted to platform administrator
+PASS existing power-user membership migrates correctly
+PASS migration preserves existing app grants without granting every company app
+PASS anonymous directory requests are rejected [401]
+PASS stored power-user level overrides forged or stale administrator claims [403]
+PASS TenantUser cannot list or manage users [403]
+PASS changing tenant without membership is rejected [401]
+PASS assigned Aurora access still reaches business APIs [200]
+PASS existing user-management route remains an alias [200]
+PASS TenantAdmin cannot see another company's users
+PASS cross-company user removal is rejected [404]
+PASS TenantAdmin cannot enumerate all companies [403]
+PASS forged role cannot read the global directory [403]
+PASS TenantAdmin cannot send invitations across companies [403]
+PASS legacy directory returns only the signed-in company
+PASS platform cannot fetch a different company's ordinary user [404]
+PASS company-qualified route cannot override signed tenant [403]
+PASS AuroraAdmin sees other AuroraAdmins without exposing their company grants
+PASS TenantAdmin cannot see remote AuroraAdmins [404]
+PASS platform-only profile and password can be saved together [200]
+PASS platform-only edits never create a membership
+PASS disable checkbox protects the last administrator in other companies [400]
+PASS profile owner can update a username centrally [200]
+PASS username edits preserve an unchanged confirmed email
+PASS TenantAdmin cannot grant AuroraAdmin [403]
+PASS user editor cannot let TenantAdmin grant AuroraAdmin [403]
+PASS AuroraAdmin can open and edit a user owned by another company
+PASS user editor saves a shared profile and AuroraAdmin level together [200]
+PASS profile and platform level persist together
+PASS access calculation runs under restricted database role
+PASS AuroraAdmin has administrator permissions in an enabled application regardless of company level
+PASS user editor can return another AuroraAdmin to a tenant level [200]
+PASS user editor persists platform demotion
+PASS user editor prevents self-demotion [400]
+PASS failed platform changes roll back profile edits atomically
+PASS TenantAdmin creates an invited user
+PASS invitation runs after account creation through the email service
+PASS new membership has requested app access and pending password setup
+PASS platform role cannot be smuggled into a tenant level [400]
+PASS company-disabled app cannot be granted [400]
+PASS stale user edits return a conflict [409]
+PASS tenant endpoint cannot reset a shared password [403]
+PASS invitation has no reusable default password hash
+PASS invalid invitation token is rejected
+PASS valid invitation sets the personal password
+PASS email is confirmed only through the valid invitation
+PASS invitation cannot be replayed
+PASS Hub-only user can access shared account API [200]
+PASS launcher exposes only the user's effective application grants
+PASS Hub-only user cannot call Aurora business APIs [403]
+PASS access calculation runs under restricted database role
+PASS token audiences follow effective app grants plus shared directory
+PASS tenant level maps to least-privileged Hub role
+PASS refresh replaces stale roles and audiences using the current membership level
+PASS user cannot grant themselves an unassigned app [403]
+PASS user can turn off an assigned app [204]
+PASS access calculation runs under restricted database role
+PASS disabled app disappears from both audiences and roles
+PASS refresh drops a disabled app's audience and retains shared account access
+PASS account API remains available with every app off [200]
+PASS personal app switch removes its launcher entry
+PASS user can re-enable an assigned app [204]
+PASS another company can invite an existing Aurora identity
+PASS email invitation reuses the permanent identity ID
+PASS linking preserves the original profile and ownership
+PASS other-company admin cannot change the shared login email [400]
+PASS other-company admin can manage their own membership level [200]
+PASS company choices require the correct password [401]
+PASS ordinary shared user receives the company chooser
+PASS company chooser contains only active memberships
+PASS login cannot select an unrelated company [400]
+PASS shared user can sign in to a selected company [200]
+PASS shared users appear once with current membership only
+PASS cannot edit another company through a shared user [403]
+PASS remove access disables only the selected membership [200]
+PASS removal retains the shared identity and history references
+PASS disabled membership rejects an existing session on next Aurora request [401]
+PASS disabled membership cannot refresh an old token
+PASS other-company membership remains usable [200]
+PASS last active TenantAdmin is protected [400]
+PASS AuroraAdmin cannot remove their own platform access [400]
+PASS AuroraAdmin can create a company centrally
+PASS new company receives its selected app entitlement
+PASS stale company edits are rejected [409]
+PASS AuroraAdmin can explicitly appoint another platform administrator [204]
+PASS new platform role is effective without waiting for stale claims [200]
+PASS platform administrator can enter a new company
+PASS new company can be administered without an Aurora app subscription [200]
+PASS platform demotion protects the last administrator of an automatically joined company [400]
+PASS platform role can be revoked once another company administrator exists [204]
+PASS revoking platform access also disables automatically joined staff memberships [401]
+PASS platform revocation preserves the original customer membership [200]
+PASS revoked platform role loses global company access immediately [403]
+PASS company entitlement can be turned off centrally [200]
+PASS access calculation runs under restricted database role
+PASS company entitlement overrides an allowed and enabled user app
+PASS editing a user preserves existing grants while a company app is disabled [200]
+PASS platform administrator can disable another company [200]
+PASS disabled company blocks its active memberships [401]
+PASS disabled company cannot refresh old tokens
+PASS AuroraAdmin can disable a shared account [204]
+PASS globally disabled account loses its original company session [401]
+PASS globally disabled account cannot refresh a token
+PASS AuroraAdmin can restore the shared account [204]
+PASS restoring an account retains its active company membership [200]
+PASS directory changes are audited without password or token payloads
+PASS TenantAdmin cannot supply initial passwords even with a forged role [403]
+PASS short password rejected [400]
+PASS existing email cannot be taken over through the legacy alias [409]
+PASS platform administrator can create an AuroraAdmin with a password
+PASS new account is active without sending email
+PASS empty inline password preserves credentials [200]
+PASS TenantAdmin cannot disable accounts [403]
+PASS disable checkbox saves [200]
+PASS disable checkbox preserves membership
+PASS unchecking enables account [200]
+PASS conflicting password and disable edit is rejected [400]
+PASS failed multi-field save rolls back the account change
+PASS new platform login reaches company selection with initial password [202]
+PASS reset payload only contains the revision and new password
+PASS anonymous reset refused [401]
+PASS TenantAdmin cannot reset another account with a forged role [403]
+PASS use normal change password for self [400]
+PASS revoked platform access blocks a stale administrator session [403]
+PASS blank password rejected [400]
+PASS rejects short reset password [400]
+PASS stale reset refused [409]
+PASS inline password field resets a password on save [200]
+PASS old reset request cannot be replayed [409]
+PASS previous refresh token revoked
+PASS only successful reset recorded in directory audit
+PASS reset preserves privileges and sends no email
+PASS old sign-in cookie fails security stamp validation
+PASS old password no longer works [401]
+PASS reset password signs in to the company chooser [202]
+136 shared-directory checks passed; no email or external app calls were made.

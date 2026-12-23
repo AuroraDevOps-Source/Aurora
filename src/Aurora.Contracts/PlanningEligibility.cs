@@ -5,7 +5,8 @@ namespace Aurora.Contracts;
 /// <summary>Blocked orders remain in Aurora for review but never enter a solver route.</summary>
 public static class PlanningEligibility
 {
-    public static string? Issue(JsonObject root,string id)=>OrderAppointment.Issue(root,id)??DockHoursPlanning.Issue(root,id);
+    public static string? Issue(JsonObject root,string id)=>OrderAppointment.Issue(root,id)??DockHoursPlanning.Issue(root,id)??RoadIssue(root,id);
+    public static string? RoadIssue(JsonObject root,string id) => RoutingInput.Text(root["reporting"]?["roadAccessIssues"]?[id]);
     public static bool AllBlocked(string json)
     {
         var root=RoutingInput.Parse(json);var orders=RoutingInput.Orders(root).ToArray();
@@ -25,6 +26,12 @@ public static class PlanningEligibility
         {
             foreach(var route in RoutingInput.Items(routes).ToArray())
             {
+                if (route["tasks"] is JsonArray tasks)
+                {
+                    foreach (var task in RoutingInput.Items(tasks).Where(t => ids.Contains(RoutingInput.Text(t["orderId"]) ?? "")).ToArray())
+                        tasks.Remove(task);
+                    if (tasks.Count == 0) { routes.Remove(route); continue; }
+                }
                 // Seed routes are advisory. Drop any seed that mentioned blocked work rather
                 // than retaining an empty appointment or a dependent loading sequence.
                 if(RoutingInput.Items(route["stops"]).SelectMany(s=>RoutingInput.Items(s["appointments"])).SelectMany(a=>RoutingInput.Items(a["tasks"])).Any(t=>ids.Contains(RoutingInput.Text(t["orderId"])??"")))routes.Remove(route);

@@ -1,0 +1,351 @@
+diff --git a/src/Aurora.Client/Pages/Optimization/Routing.razor b/src/Aurora.Client/Pages/Optimization/Routing.razor
+index f327a6a..754b2e7 100644
+--- a/src/Aurora.Client/Pages/Optimization/Routing.razor
++++ b/src/Aurora.Client/Pages/Optimization/Routing.razor
+@@ -100,7 +100,7 @@
+                 <button class="outline-button" disabled="@(!CanEditSettings)" @onclick="OpenTruckSettings">Equipment types</button>
+                 <details class="planning-advanced"><summary>Selected orders (@_draft?.Orders)</summary>
+                     <div class="manifest-table-wrap"><table class="manifest-table"><thead><tr><th>PRO / Order</th><th>Customer / destination</th></tr></thead><tbody>
+-                        @foreach (var order in _draft?.Deliveries ?? []) { <tr class="@(IsHot(order.Id) ? "hot-order" : null)"><td>@order.Id @if(AppointmentIssue(order.Id) is not null){<span class="appointment-required-badge">Awaiting appointment</span>} @if(IsHot(order.Id)){<span class="hot-badge">Hot</span>}</td><td>@order.Name</td></tr> }
++                        @foreach (var order in _draft?.Deliveries ?? []) { <tr class="@(IsHot(order.Id) ? "hot-order" : null)"><td>@order.Id @if(AppointmentIssue(order.Id) is not null){<span class="appointment-required-badge">Awaiting appointment</span>} </td><td>@order.Name</td></tr> }
+                     </tbody></table></div>
+                 </details>
+                 @if (_draft is { Trucks: 0 }) { <p role="status">Select at least one equipment type.</p> }
+@@ -205,7 +205,7 @@ else
+                                                 {
+                                                     <tr @key="pro.ProNumber" class="@(IsHot(pro.ProNumber) ? "hot-order" : null)">
+                                                         <td><button type="button" class="delivery-drag-handle" disabled="@(!CanEditOrders || !CanOptimize)" data-drag-order="@pro.ProNumber" data-from-truck="@route.Vehicle" title="Drag delivery to another truck" aria-label="Drag @pro.ProNumber to another truck">⠿</button><button type="button" class="table-stop map-stop-link" style="border-color:@color" title="Show stop on map" @onclick="() => FocusOrder(pro.ProNumber, route.Vehicle)">@pro.StopNumber</button></td>
+-                                                        <td><button type="button" class="map-order-link pro-number" title="Edit order" @onclick="() => OpenOrderEditor(pro.ProNumber)">@pro.ProNumber</button>@if(IsHot(pro.ProNumber)){<span class="hot-badge">Hot</span>}</td>
++                                                        <td><button type="button" class="map-order-link pro-number" title="Edit order" @onclick="() => OpenOrderEditor(pro.ProNumber)">@pro.ProNumber</button></td>
+                                                         <td><strong>@pro.ShipToName <small>@(pro.WorkType??"Delivery")</small></strong><small>@Address(pro.Address1, pro.City, pro.State, pro.PostalCode)</small></td>
+                                                         <td class="appointment-cell"><AppointmentDisplay Appointment="pro.Appointment" /></td>
+                                                         <td class="schedule-cell">@ScheduleTime(pro.Arrival)</td>
+@@ -278,7 +278,7 @@ else
+                                         var order = row.Order;
+                                         <tr @key="order.OrderId" class="@(IsHot(order.OrderId) ? "hot-order" : null)">
+                                             <td><button type="button" class="table-stop map-stop-link" style="border-color:#dc2626;color:#dc2626" disabled="@(order.Latitude is null || order.Longitude is null)" title="Show left-off stop on map" @onclick="() => FocusOrder(order.OrderId)">@row.Number</button></td>
+-                                            <td><button type="button" class="map-order-link pro-number" title="Edit order" @onclick="() => OpenOrderEditor(order.OrderId)">@order.OrderId</button>@if(IsHot(order.OrderId)){<span class="hot-badge">Hot · must ship</span>}</td>
++                                            <td><button type="button" class="map-order-link pro-number" title="Edit order" @onclick="() => OpenOrderEditor(order.OrderId)">@order.OrderId</button></td>
+                                             <td><strong>@order.ShipToName <small>@(order.WorkType??"Delivery")</small></strong><small>@Address(order.Address1, order.City, order.State, order.PostalCode)</small></td>
+                                             
+                                             
+diff --git a/src/Aurora.Client/Pages/Orders/TmsOrders.razor b/src/Aurora.Client/Pages/Orders/TmsOrders.razor
+index cc9c756..97ea7fd 100644
+--- a/src/Aurora.Client/Pages/Orders/TmsOrders.razor
++++ b/src/Aurora.Client/Pages/Orders/TmsOrders.razor
+@@ -22,7 +22,7 @@
+   </div>
+  }
+  <div class="orders-count" role="status"><strong>@_orders.Count orders</strong><span>@_selected.Count selected</span></div><div class="manifest-table-wrap tms-crud-grid"><table class="manifest-table"><thead><tr><th><input type="checkbox" aria-label="Select all listed orders" checked="@AllSelected" disabled="@(_busy || _edit is not null || _orders.Count==0)" @onchange="SelectAll" /></th><th>PRO / Order</th><th>Scheduled</th><th>Customer</th><th>City</th><th>Terminal</th><th>Status</th><th>Manifest</th><th></th></tr></thead><tbody>
+- @foreach(var o in _orders){<EditGridRow Class="@(o.Hot ? "hot-order" : null)" Disabled="@(_busy || _edit is not null)" OnEdit="()=>Edit(o)"><td @ondblclick:stopPropagation="true" @onkeydown:stopPropagation="true"><input @key="(Key(o), _selectionVersion)" type="checkbox" aria-label="@($"Select order {o.Id}")" title="@(o.Hold?OrderHold.Message(o.Id):"Shift-click to select a range")" checked="@_selected.Contains(Key(o))" disabled="@(_busy || _edit is not null || o.Hold)" @onclick="e=>SelectOrder(o,e)" /></td><td><strong>@o.Id</strong>@if(o.Hot){<span class="hot-badge">Hot</span>}</td><td>@o.ScheduledAt.ToLocalTime().ToString("MMM d, yyyy h:mm tt")</td><td>@o.Customer</td><td>@o.City</td><td>@(o.TerminalCode ?? _terminals.FirstOrDefault(t => t.Id == o.TerminalId)?.Code ?? "Unassigned")</td><td><span class="status-badge status-@(o.Status.ToLowerInvariant())">@WorkspaceOrderStatus.Label(o.Status)</span>@if(o.Hold){<span class="status-badge">Hold</span>}@if(o.AppointmentRequired){<span class="appointment-required-badge">@(OrderAppointment.Missing(o)?"Awaiting appointment":"Appointment required")</span>}@if(o.OptimizationDraftId is not null){<span class="status-badge status-optimizing" title="An open optimization plan holds this order.">Optimization in Process</span>}</td><td>@o.ManifestNumber</td><td @ondblclick:stopPropagation="true" @onkeydown:stopPropagation="true">@if(ShowFreightWorkflow){<button class="text-button" disabled="@(_busy || _edit is not null || _workflowOrder is not null)" @onclick="()=>_workflowOrder=o">Freight workflow</button>}<button class="text-button" disabled="@(_busy || _edit is not null || o.ManifestId is not null)" @onclick="()=>_delete=o">Delete</button></td></EditGridRow>}
++ @foreach(var o in _orders){<EditGridRow Class="@(o.Hot ? "hot-order" : null)" Disabled="@(_busy || _edit is not null)" OnEdit="()=>Edit(o)"><td @ondblclick:stopPropagation="true" @onkeydown:stopPropagation="true"><input @key="(Key(o), _selectionVersion)" type="checkbox" aria-label="@($"Select order {o.Id}")" title="@(o.Hold?OrderHold.Message(o.Id):"Shift-click to select a range")" checked="@_selected.Contains(Key(o))" disabled="@(_busy || _edit is not null || o.Hold)" @onclick="e=>SelectOrder(o,e)" /></td><td><strong>@o.Id</strong></td><td>@o.ScheduledAt.ToLocalTime().ToString("MMM d, yyyy h:mm tt")</td><td>@o.Customer</td><td>@o.City</td><td>@(o.TerminalCode ?? _terminals.FirstOrDefault(t => t.Id == o.TerminalId)?.Code ?? "Unassigned")</td><td><span class="status-badge status-@(o.Status.ToLowerInvariant())">@WorkspaceOrderStatus.Label(o.Status)</span>@if(o.Hold){<span class="status-badge">Hold</span>}@if(o.AppointmentRequired){<span class="appointment-required-badge">@(OrderAppointment.Missing(o)?"Awaiting appointment":"Appointment required")</span>}@if(o.OptimizationDraftId is not null){<span class="status-badge status-optimizing" title="An open optimization plan holds this order.">Optimization in Process</span>}</td><td>@o.ManifestNumber</td><td @ondblclick:stopPropagation="true" @onkeydown:stopPropagation="true">@if(ShowFreightWorkflow){<button class="text-button" disabled="@(_busy || _edit is not null || _workflowOrder is not null)" @onclick="()=>_workflowOrder=o">Freight workflow</button>}<button class="text-button" disabled="@(_busy || _edit is not null || o.ManifestId is not null)" @onclick="()=>_delete=o">Delete</button></td></EditGridRow>}
+  </tbody></table></div>
+  @if(_orders.Count==0){<p>No orders match these filters.</p>}
+ </section>
+@@ -58,8 +58,8 @@
+ <fieldset disabled="@_busy" class="tms-edit-fields"><div class="order-summary-panel"><div class="manifest-edit-grid order-header-fields">
+ <label class="field">PRO / Order<input @bind="e.Id" disabled="@(!_new)" maxlength="200" /></label>
+ <label class="line-haul-toggle"><input type="checkbox" @bind="e.Hold" /><span>Hold</span></label>
+-<label class="line-haul-toggle"><input type="checkbox" @bind="e.Hot" /><span>Hot</span></label><span class="field-hint">Hot orders must ship in the selected plan. Hold still blocks routing.</span>
+-<label class="line-haul-toggle"><input type="checkbox" @bind="e.AppointmentRequired" /><span>Appointment Required</span></label><span class="field-hint">Orders without a confirmed appointment stay off routes, including Hot orders.</span>
++<label class="line-haul-toggle"><input type="checkbox" @bind="e.Hot" /><span>Hot</span></label>
++<label class="line-haul-toggle"><input type="checkbox" @bind="e.AppointmentRequired" /><span>Appointment Required</span></label>
+ <label class="field">Scheduled date/time<input type="datetime-local" @bind="_scheduled" /></label>
+ <label class="field">Status<select @bind="e.Status" disabled>@foreach(var s in WorkspaceOrderStatus.All.Where(s=>e.ManifestId is not null || !new[]{"Routed","Dispatched","InTransit","OutForDelivery"}.Contains(s))){<option value="@s">@WorkspaceOrderStatus.Label(s)</option>}</select></label>
+ <label class="field">Work type<select @bind="e.WorkType"><option>Delivery</option><option>Pickup</option></select></label><label class="field">Receiving terminal<select @bind="e.ReceivingTerminal"><option value="">Deliver locally</option>@foreach(var terminal in _terminals){<option value="@terminal.Code">@terminal.Code · @terminal.Name</option>}</select></label>
+diff --git a/src/Aurora.Client/Pages/Shared/NovaRecords.razor b/src/Aurora.Client/Pages/Shared/NovaRecords.razor
+index a8546e3..e5711c4 100644
+--- a/src/Aurora.Client/Pages/Shared/NovaRecords.razor
++++ b/src/Aurora.Client/Pages/Shared/NovaRecords.razor
+@@ -32,7 +32,7 @@ RenderFragment recordContent = @<text>
+         }
+         @if(_busy){<p role="status">Loading records…</p>}
+         <div class="manifest-table-wrap"><table class="manifest-table"><thead><tr>@if(Kind=="orders"){<th><input type="checkbox" aria-label="Select available orders on this page" checked="@AllPageSelected" disabled="@(_busy || !PageAvailable.Any())" @onchange="SelectPage" /></th>}<th class="data-issue-column" aria-label="Data requirements"></th><th>@(Kind=="fleet"?"Unit":"PRO / Order")</th><th>@(Kind=="fleet"?"Equipment type":"Customer / location")</th>@if(Kind=="fleet"){<th>Make and Model</th>}<th>Terminal</th><th>Status</th>@if(Kind=="orders"){<th>Manifest Number</th><th>Routing</th>}</tr></thead>
+-        <tbody>@foreach(var row in _rows){<EditGridRow Class="@(row.Hot ? "hot-order" : null)" Disabled="@(_busy)" OnEdit="()=>Open(row.Id)">@if(Kind=="orders"){<td @ondblclick:stopPropagation="true" @onkeydown:stopPropagation="true"><input @key="(row.Id, _selectionVersion)" type="checkbox" aria-label="@($"Select order {row.Number}")" title="@SelectionHint(row)" checked="@_selectedOrders.Contains(row.Id)" disabled="@(_busy || !CanSelect(row))" @onclick="e=>SelectOrder(row,e)" /></td>}<td class="data-issue-column"><DataIssueIndicator @key="row.Id" RecordName="@row.Number" Issues="@(Kind=="orders"?OrderIssues(row):row.Issues)" /></td><td><strong>@row.Number</strong>@if(row.Hot){<span class="hot-badge">Hot</span>}</td><td>@row.Description</td>@if(Kind=="fleet"){<td>@(string.IsNullOrWhiteSpace(row.Make) && string.IsNullOrWhiteSpace(row.Model) ? "—" : string.Join(" ", new[]{row.Make,row.Model}.Where(v=>!string.IsNullOrWhiteSpace(v))))</td>}<td>@row.Terminal</td><td>@row.Status@if(row.Hold){<span class="status-badge">Hold</span>}@if(row.AppointmentRequired){<span class="appointment-required-badge">@(OrderAppointment.Missing(row)?"Awaiting appointment":"Appointment required")</span>}</td>@if(Kind=="orders"){<td @onclick:stopPropagation="true" @ondblclick:stopPropagation="true" @onkeydown:stopPropagation="true">@if(row.ManifestNumbers.Length==0){<span>—</span>}else{@foreach(var manifest in row.ManifestNumbers){<a class="order-manifest-link" href="@($"/aurora/manifests?edit={manifest}")">@manifest</a>}}</td><td>@(row.WorkType=="Pickup"?"Pickup → terminal":row.ReceivingTerminal is {} receiving ? $"Line haul → {receiving}" : "Consignee")</td>}</EditGridRow>}</tbody></table></div>
++        <tbody>@foreach(var row in _rows){<EditGridRow Class="@(row.Hot ? "hot-order" : null)" Disabled="@(_busy)" OnEdit="()=>Open(row.Id)">@if(Kind=="orders"){<td @ondblclick:stopPropagation="true" @onkeydown:stopPropagation="true"><input @key="(row.Id, _selectionVersion)" type="checkbox" aria-label="@($"Select order {row.Number}")" title="@SelectionHint(row)" checked="@_selectedOrders.Contains(row.Id)" disabled="@(_busy || !CanSelect(row))" @onclick="e=>SelectOrder(row,e)" /></td>}<td class="data-issue-column"><DataIssueIndicator @key="row.Id" RecordName="@row.Number" Issues="@(Kind=="orders"?OrderIssues(row):row.Issues)" /></td><td><strong>@row.Number</strong></td><td>@row.Description</td>@if(Kind=="fleet"){<td>@(string.IsNullOrWhiteSpace(row.Make) && string.IsNullOrWhiteSpace(row.Model) ? "—" : string.Join(" ", new[]{row.Make,row.Model}.Where(v=>!string.IsNullOrWhiteSpace(v))))</td>}<td>@row.Terminal</td><td>@row.Status@if(row.Hold){<span class="status-badge">Hold</span>}@if(row.AppointmentRequired){<span class="appointment-required-badge">@(OrderAppointment.Missing(row)?"Awaiting appointment":"Appointment required")</span>}</td>@if(Kind=="orders"){<td @onclick:stopPropagation="true" @ondblclick:stopPropagation="true" @onkeydown:stopPropagation="true">@if(row.ManifestNumbers.Length==0){<span>—</span>}else{@foreach(var manifest in row.ManifestNumbers){<a class="order-manifest-link" href="@($"/aurora/manifests?edit={manifest}")">@manifest</a>}}</td><td>@(row.WorkType=="Pickup"?"Pickup → terminal":row.ReceivingTerminal is {} receiving ? $"Line haul → {receiving}" : "Consignee")</td>}</EditGridRow>}</tbody></table></div>
+         @if(!_busy && _rows.Length==0 && _error is null){<p>No records match your search.</p>}
+         <div class="tms-selection"><span>Page @(_page+1) · @_rows.Length records</span><button class="outline-button" disabled="@(_busy || _page==0)" @onclick="Previous">Previous</button><button class="outline-button" disabled="@(_busy || !_hasMore)" @onclick="Next">Next</button></div>
+     </section>
+@@ -44,21 +44,12 @@ else if (_record is not null)
+             @if (!_new && Kind=="fleet") { <DeleteRecordButton @key="_record.Id" RecordType="truck" ButtonText="Delete" Name="@_record.Parts[0].Fields[0].Value" Disabled="@_busy" OnDelete="Delete" /> }
+             <button class="outline-button" disabled="@_busy" @onclick="CancelEdit">Cancel</button><button class="primary-button" disabled="@_busy" @onclick="Save">@(_busy?"Saving…":"Save")</button>
+         </div>
+-        @if(Kind=="orders")
+-        {
+-            <label class="line-haul-toggle"><input type="checkbox" @bind="_hold" disabled="@(_busy || !_routingLoaded)" /><span>Hold</span></label>
+-            <label class="line-haul-toggle"><input type="checkbox" @bind="_hot" disabled="@(_busy || !_routingLoaded)" /><span>Hot</span></label>
+-            <label class="line-haul-toggle"><input type="checkbox" @bind="_appointmentRequired" disabled="@(_busy || !_routingLoaded)" /><span>Appointment Required</span></label>
+-            <p class="record-hint">Orders without a confirmed appointment stay off routes, including Hot orders.</p>
+-            <p class="record-hint">Hot orders must ship in the selected plan. Hold still blocks routing.</p>
+-            <p class="record-hint">Held orders cannot be optimized or routed. Clear Hold to make the order available again.</p>
+-        }
+-        <div class="record-groups @(Kind=="fleet"?"fleet-groups":null)">
++        <div class="record-groups @(Kind=="fleet"?"fleet-groups":Kind=="orders"?"order-groups":null)">
+         @foreach(var part in _record.Parts)
+         {
+           @foreach(var group in FieldGroups(part))
+           {
+-            <fieldset disabled="@_busy" class="record-section @group.Css"><legend>@group.Title</legend>
++            <fieldset disabled="@_busy" class="record-section @group.Css @(Kind=="orders" && group.Title=="Order & references"?"order-references":null)"><legend>@group.Title</legend>
+             @if(Kind=="fleet" && group.Title=="Capacity")
+             {
+                 <div class="equipment-type-selector">
+@@ -132,6 +123,17 @@ else if (_record is not null)
+                 </div>
+             }
+             </div></fieldset>
++            @if(Kind=="orders" && group.Title=="Order & references")
++            {
++                <fieldset disabled="@(_busy || !_routingLoaded)" class="record-section routing-options">
++                    <legend>Routing options</legend>
++                    <div class="routing-flag-list">
++                        <label><input type="checkbox" @bind="_hold" /><span>Hold</span></label>
++                        <label><input type="checkbox" @bind="_hot" /><span>Hot</span></label>
++                        <label><input type="checkbox" @bind="_appointmentRequired" /><span>Appointment Required</span></label>
++                    </div>
++                </fieldset>
++            }
+           }
+         }
+         </div>
+diff --git a/src/Aurora.Client/Pages/Shared/NovaRecords.razor.css b/src/Aurora.Client/Pages/Shared/NovaRecords.razor.css
+index 4254575..d7f7bd1 100644
+--- a/src/Aurora.Client/Pages/Shared/NovaRecords.razor.css
++++ b/src/Aurora.Client/Pages/Shared/NovaRecords.razor.css
+@@ -1,5 +1,13 @@
+ .tms-filters { margin-bottom:16px; }
+ .record-groups { display:grid; gap:16px; }
++.order-groups { grid-template-columns:minmax(0,1fr) 220px; }
++.order-groups > .record-section { grid-column:1 / -1; }
++.order-groups > .order-references { grid-column:1; }
++.order-groups > .routing-options { grid-column:2; }
++.routing-flag-list { display:flex; flex-direction:column; gap:14px; padding:5px 0; }
++.routing-flag-list label { display:flex; align-items:center; gap:8px; margin:0; font-size:13px; cursor:pointer; }
++.routing-flag-list input[type=checkbox] { width:15px; height:15px; margin:0; flex:0 0 15px; }
++@media(max-width:800px){.order-groups{grid-template-columns:minmax(0,1fr);}.order-groups > .order-references,.order-groups > .routing-options{grid-column:1;}.routing-flag-list{flex-direction:row;flex-wrap:wrap;gap:12px 24px;}}
+ .equipment-type-selector { margin-bottom:16px; }
+ .equipment-type-selector > .field { max-width:680px; }
+ .fleet-groups { grid-template-columns:repeat(2,minmax(0,1fr)); }
+diff --git a/src/Aurora.Contracts/DockHoursPlanning.cs b/src/Aurora.Contracts/DockHoursPlanning.cs
+index dbafaee..40f43c7 100644
+--- a/src/Aurora.Contracts/DockHoursPlanning.cs
++++ b/src/Aurora.Contracts/DockHoursPlanning.cs
+@@ -50,6 +50,7 @@ public static class DockHoursPlanning
+         if (starts.Length == 0 || ends.Length == 0) throw new FormatException("Set the route departure and return times before applying dock hours.");
+         var from = starts.Min(); var until = ends.Max();
+         var locations = root["locations"]!.AsArray();
++        var groupedDurations = GroupedDurations(root);
+         foreach (var order in RoutingInput.Orders(root))
+         {
+             var id = RoutingInput.Text(order["id"])!;
+@@ -84,7 +85,7 @@ public static class DockHoursPlanning
+             {
+                 var start = Max(window.EarliestStart!.Value, RoutingInput.Time(slot["earliestStart"]), apptFrom);
+                 var end = Min(window.LatestEnd!.Value, RoutingInput.Time(slot["latestEnd"]));
+-                var duration = (task["duration"]?.GetValue<double>() ?? 0) + (slot["preparationDuration"]?.GetValue<double>() ?? 0);
++                var duration = groupedDurations.GetValueOrDefault(id, ServiceDuration(task, id)) + (slot["preparationDuration"]?.GetValue<double>() ?? 0);
+                 if (!double.IsFinite(duration) || duration < 0) throw new FormatException($"Order {id} needs a valid unloading duration.");
+                 var latest = Min(end.AddSeconds(-duration), RoutingInput.Time(slot["latestStart"]), apptTo);
+                 if (latest < start || end <= start) continue;
+@@ -105,6 +106,35 @@ public static class DockHoursPlanning
+         PlannerEdits.RemoveUnusedLocations(root);
+         return root;
+     }
++    // Orders that must share a visit need the same windows, sized for the whole
++    // unloading operation. Per-order latest starts otherwise prevent location grouping.
++    private static Dictionary<string, double> GroupedDurations(JsonObject root)
++    {
++        var locations = RoutingInput.Items(root["locations"]).ToDictionary(l => RoutingInput.Text(l["id"])!);
++        var groups = new Dictionary<string, List<(string Id, double Duration)>>(StringComparer.Ordinal);
++        foreach (var order in RoutingInput.Orders(root))
++        {
++            var id = RoutingInput.Text(order["id"])!;
++            var report = RoutingInput.ReportOrder(root, id);
++            if (report?["keepTogether"]?.GetValue<bool>() != true || report[SnapshotKey] is null
++                || RoutingInput.Text(report["destinationKey"]) is not {} destination || OrderAppointment.Issue(root, id) is not null) continue;
++            var task = RoutingInput.CustomerTask(order)!;
++            var location = (JsonObject)locations[RoutingInput.Text(task["locationId"])!].DeepClone();
++            location.Remove("id");
++            var key = JsonSerializer.Serialize(new[] { destination, location.ToJsonString(), task["timeSlotIds"]?.ToJsonString(),
++                RoutingInput.Appointment(report)?.ToJsonString(), report[SnapshotKey]!.ToJsonString() });
++            if (!groups.TryGetValue(key, out var group)) groups[key] = group = [];
++            group.Add((id, ServiceDuration(task, id)));
++        }
++        return groups.Values.SelectMany(group => group.Select(order => (order.Id, Duration: group.Sum(o => o.Duration))))
++            .ToDictionary(order => order.Id, order => order.Duration, StringComparer.Ordinal);
++    }
++    private static double ServiceDuration(JsonObject task, string id)
++    {
++        var duration = task["duration"]?.GetValue<double>() ?? 0;
++        if (!double.IsFinite(duration) || duration < 0) throw new FormatException($"Order {id} needs a valid unloading duration.");
++        return duration;
++    }
+     private static DateTimeOffset Max(DateTimeOffset seed, params DateTimeOffset?[] values) => values.OfType<DateTimeOffset>().Append(seed).Max();
+     private static DateTimeOffset Min(DateTimeOffset seed, params DateTimeOffset?[] values) => values.OfType<DateTimeOffset>().Append(seed).Min();
+     public static DockHoursInfoDto? Describe(JsonObject root, string id)
+diff --git a/src/Aurora.Integrations.Nova/FirebirdRoutingSource.OrderRouting.cs b/src/Aurora.Integrations.Nova/FirebirdRoutingSource.OrderRouting.cs
+index 40de611..6d9c930 100644
+--- a/src/Aurora.Integrations.Nova/FirebirdRoutingSource.OrderRouting.cs
++++ b/src/Aurora.Integrations.Nova/FirebirdRoutingSource.OrderRouting.cs
+@@ -108,8 +108,14 @@ public sealed partial class FirebirdRoutingSource
+         ValidateSource(json);
+         var root=RoutingInput.Parse(json);
+         var ids=OrderWorkspace.OrderIds(json).Select(id=>Native(root,id).Order).Distinct().ToArray();
++        var held=await HeldOrderIds(ids,ct);
++        if(held.Count>0)throw new FormatException(OrderHold.Message($"FB-{held.Order().First()}"));
++    }
++
++    private async Task<HashSet<long>> HeldOrderIds(long[] ids,CancellationToken ct)
++    {
++        if(ids.Length==0)return [];
+         await using var db=await factory.OpenConnectionAsync(ct);
+-        var held=await db.QueryFirstOrDefaultAsync<long?>(new CommandDefinition("SELECT order_id FROM aurora_order_routing WHERE tenant_id=@TenantId AND source_key=@SourceKey AND order_id=ANY(@ids) AND hold",new{tenant.TenantId,Options.SourceKey,ids},cancellationToken:ct));
+-        if(held is {} id)throw new FormatException(OrderHold.Message($"FB-{id}"));
++        return (await db.QueryAsync<long>(new CommandDefinition("SELECT order_id FROM aurora_order_routing WHERE tenant_id=@TenantId AND source_key=@SourceKey AND order_id=ANY(@ids) AND hold",new{tenant.TenantId,Options.SourceKey,ids},cancellationToken:ct))).ToHashSet();
+     }
+ }
+diff --git a/src/Aurora.Integrations.Nova/FirebirdRoutingSource.Replanning.cs b/src/Aurora.Integrations.Nova/FirebirdRoutingSource.Replanning.cs
+index 7db4703..76b2594 100644
+--- a/src/Aurora.Integrations.Nova/FirebirdRoutingSource.Replanning.cs
++++ b/src/Aurora.Integrations.Nova/FirebirdRoutingSource.Replanning.cs
+@@ -111,6 +111,10 @@ public sealed partial class FirebirdRoutingSource
+             """,new{origin=origin.Code,destination=destination?.Code??origin.Code,date=date.ToDateTime(TimeOnly.MinValue)},tx,cancellationToken:ct));
+         var snapshots=new List<ReplanSnapshot>();
+         foreach(var id in ids)if(await Snapshot(db,tx,id,false,ct) is {} snapshot)snapshots.Add(snapshot);
++        // Keep the entire existing manifest intact when any member is on Hold.
++        // It stays booked outside this plan; Hold still rejects explicitly selected freight.
++        var held=await HeldOrderIds(snapshots.SelectMany(s=>s.Orders).Select(o=>o.NativeId).Distinct().ToArray(),ct);
++        snapshots.RemoveAll(s=>s.Orders.Any(o=>held.Contains(o.NativeId)));
+         var root=RoutingInput.Parse(request);
+         var existing=snapshots.SelectMany(s=>s.Orders).ToArray();
+         if(existing.Any(o=>!string.IsNullOrWhiteSpace(o.CustomerCode)))
+diff --git a/src/Aurora.Modules.Routing/LocalPlanningDataSource.cs b/src/Aurora.Modules.Routing/LocalPlanningDataSource.cs
+index 18fa2b4..477fd2b 100644
+--- a/src/Aurora.Modules.Routing/LocalPlanningDataSource.cs
++++ b/src/Aurora.Modules.Routing/LocalPlanningDataSource.cs
+@@ -88,6 +88,9 @@ public sealed class LocalPlanningDataSource(NpgsqlConnectionFactory factory,ITen
+               AND COALESCE(m.details->>'DestinationTerminal','')=@destination
+               AND COALESCE(m.details->>'OptimizationLocked','false')<>'true'
+               AND NOT EXISTS(SELECT 1 FROM aurora_manifest_order a WHERE a.tenant_id=m.tenant_id AND a.manifest_id=m.id AND a.source_id<>@sourceId)
++              AND NOT EXISTS(SELECT 1 FROM aurora_manifest_order a JOIN aurora_order o
++                ON (o.tenant_id,o.source_id,o.id)=(a.tenant_id,a.source_id,a.order_id)
++                WHERE a.tenant_id=m.tenant_id AND a.manifest_id=m.id AND o.routing_hold)
+             ORDER BY m.planning_id
+             """,new{tenant.TenantId,date=date.ToDateTime(TimeOnly.MinValue),origin=origin.Code,destination=destination?.Code??"",sourceId},cancellationToken:ct))).ToArray();
+         var included=new List<ReplanManifest>();
+diff --git a/tests/DockHoursChecks/Program.cs b/tests/DockHoursChecks/Program.cs
+index ca70842..6863097 100644
+--- a/tests/DockHoursChecks/Program.cs
++++ b/tests/DockHoursChecks/Program.cs
+@@ -36,6 +36,32 @@ Check(Slots(monday,"D2").Length==0,"orders at the same coordinates do not inheri
+ Check(RoutingInput.Describe(monday,"D1")!.DockHours is {Windows.Count:2,Issue:null},"applicable dock hours are available to preview and result displays");
+ Check(JsonNode.DeepEquals(monday,Prepare(monday)),"preparing twice is idempotent");
+ 
++var together=Input(Week());
++together["reporting"]!["orders"]!["D2"]=together["reporting"]!["orders"]!["D1"]!.DeepClone();
++foreach(var id in new[]{"D1","D2"})
++{
++    RoutingInput.ReportOrder(together,id)!["destinationKey"]="C1-SAME-DOCK";
++    RoutingInput.ReportOrder(together,id)!["keepTogether"]=true;
++}
++together["orders"]!["deliveries"]![1]!["delivery"]!["duration"]=3600;
++var grouped=RoutingInput.Parse(PlanningRequest.Prepare(new(Guid.NewGuid(),"together.json",together.ToJsonString(),null,10)));
++var groupedIds=RoutingInput.Orders(grouped).Select(o=>RoutingInput.Text(RoutingInput.CustomerTask(o)!["locationId"])!).Distinct().ToArray();
++Check(groupedIds.Length==1 && RoutingInput.Items(grouped["locations"]).Single(l=>RoutingInput.Text(l["id"])==groupedIds[0])["stopProperties"]?["taskAggregation"]?.GetValue<string>()=="REQUIRED","different unloading times preserve Keep Deliveries Together with dock hours");
++Check(RoutingInput.Time(Slots(grouped)[0]["latestStart"])!.Value.TimeOfDay==new TimeSpan(10,30,0),"a shared dock visit reserves the combined 90-minute unloading time");
++Check(JsonNode.DeepEquals(grouped,RoutingInput.Parse(CustomerPlanningRequest.GroupLocations(RoutingInput.Prepare(grouped.ToJsonString())))),"grouped dock requests remain stable when prepared again");
++var narrow=(JsonObject)together.DeepClone();
++foreach(var id in new[]{"D1","D2"})
++{
++    var hours=Week();hours.Week.Single(d=>d.Day==DayOfWeek.Monday).Windows=[new(){Open="08:00",Close="09:00"}];
++    RoutingInput.ReportOrder(narrow,id)![DockHoursPlanning.SnapshotKey]=JsonSerializer.SerializeToNode(new DockHoursSnapshot("C1","same-address",1,hours));
++}
++var blockedGroup=Prepare(narrow);
++Check(RoutingInput.Orders(blockedGroup).All(o=>DockHoursPlanning.Issue(blockedGroup,RoutingInput.Text(o["id"])!) is not null),"a window too short for the combined visit blocks the whole mandatory group");
++var separate=(JsonObject)together.DeepClone();RoutingInput.ReportOrder(separate,"D2")!["destinationKey"]="OTHER-DOCK";
++Check(RoutingInput.Time(Slots(Prepare(separate))[0]["latestStart"])!.Value.TimeOfDay==new TimeSpan(11,30,0),"different destinations do not share unloading duration");
++var requiredGroup=(JsonObject)together.DeepClone();RoutingInput.ReportOrder(requiredGroup,"D2")!["appointmentRequired"]=true;
++Check(RoutingInput.Time(Slots(Prepare(requiredGroup))[0]["latestStart"])!.Value.TimeOfDay==new TimeSpan(11,30,0),"orders blocked by missing appointments do not consume another delivery's receiving window");
++
+ var saturday=Prepare(Input(Week(),"2026-12-12"));
+ Check(DockHoursPlanning.Issue(saturday,"D1")!.Contains("closed"),"closed days leave a clear scheduling reason");
+ var sent=RoutingInput.Parse(ManifestReportExtractor.RemoveReportingSidecar(saturday.ToJsonString()));
+diff --git a/tests/ManifestReplanningChecks/Program.cs b/tests/ManifestReplanningChecks/Program.cs
+index e04257e..ee8dbfb 100644
+--- a/tests/ManifestReplanningChecks/Program.cs
++++ b/tests/ManifestReplanningChecks/Program.cs
+@@ -48,6 +48,7 @@ try
+     await db.ExecuteAsync("ALTER TABLE OPS_STOP_REC ADD OPS_DELIVERY_TERMINAL VARCHAR(12)");
+     await db.ExecuteAsync("ALTER TABLE OPS_STOP_REC ADD OPS_LOC_TYPE CHAR(1)");
+     await db.ExecuteAsync("ALTER TABLE OPS_STOP_REC ADD OPS_LOCATION VARCHAR(12)");
++    foreach(var column in new[]{"OPS_ADDR2 VARCHAR(80)","OPS_ADDR3 VARCHAR(80)","OPS_COUNTRY VARCHAR(40)"})await db.ExecuteAsync("ALTER TABLE OPS_STOP_REC ADD "+column);
+     await db.ExecuteAsync("INSERT INTO CT_STAT VALUES(1,'UNAS','Unassigned')");
+     await db.ExecuteAsync("INSERT INTO CT_STAT VALUES(2,'ASG','Assigned')");
+     await db.ExecuteAsync("INSERT INTO CT_STAT VALUES(3,'DPCH','Dispatched')");
+@@ -84,6 +85,25 @@ try
+     Check(plan.Manifests.Select(m=>m.Id).SequenceEqual(new long[]{100,105}),"includes assigned and empty compatible manifests; excludes locked, dispatched, started, delivered, other destination and other date");
+     Check(OrderWorkspace.OrderIds(plan.Request).ToHashSet().SetEquals(new[]{"FB-10","FB-15"}),"existing and selected orders merged");
+     Check(await db.ExecuteScalarAsync<long>("SELECT OPS_MANIFEST_NUMBER FROM OPS_STOP_REC WHERE OPS_STOP_ID=100")==100,"planning leaves native membership untouched");
++    if(Environment.GetEnvironmentVariable("REPLAN_CHECK_PG") is not null)
++    {
++        await using var holdDb=await pg.OpenConnectionAsync();
++        if(!holdDb.Database.StartsWith("aurora_replan_"))throw new Exception("Disposable database required.");
++        await holdDb.ExecuteAsync("INSERT INTO tenant(id,name,slug) VALUES(@id,'Replanning checks',@slug) ON CONFLICT(id) DO NOTHING",new{id=tenant.TenantId,slug=tenant.TenantId.ToString()});
++        await holdDb.ExecuteAsync("INSERT INTO aurora_order_routing(tenant_id,source_key,order_id,hold) VALUES(@id,'other-source',10,true)",new{id=tenant.TenantId});
++        Check((await source.IncludeOpenManifests(input,origin,null,day,default)).Manifests.Any(m=>m.Id==100),"a Hold in another Nova database does not exclude this manifest");
++        await holdDb.ExecuteAsync("INSERT INTO aurora_order_routing(tenant_id,source_key,order_id,hold) VALUES(@id,'check',10,true)",new{id=tenant.TenantId});
++        var heldPlan=await source.IncludeOpenManifests(input,origin,null,day,default);
++        Check(!heldPlan.Manifests.Any(m=>m.Id==100) && OrderWorkspace.OrderIds(heldPlan.Request).SequenceEqual(["FB-15"]),"native held manifest stays outside unrelated planning");
++        Check(await db.ExecuteScalarAsync<long>("SELECT OPS_MANIFEST_NUMBER FROM OPS_STOP_REC WHERE OPS_STOP_ID=100")==100,"skipping native held freight preserves its existing membership");
++        await using(var bookingTx=db.BeginTransaction())
++        {
++            Check((await FirebirdRoutingSource.BookedTrucks(db,bookingTx,heldPlan.Manifests.Select(m=>m.Id).ToArray(),day,default)).Contains("OLD"),"native held manifest keeps its truck reserved");
++            await bookingTx.RollbackAsync();
++        }
++        await holdDb.ExecuteAsync("UPDATE aurora_order_routing SET hold=false WHERE tenant_id=@id AND source_key='check' AND order_id=10",new{id=tenant.TenantId});
++        Check((await source.IncludeOpenManifests(input,origin,null,day,default)).Manifests.Any(m=>m.Id==100),"clearing native Hold restores automatic manifest inclusion");
++    }
+     RouteSummaryDto Route(string vehicle,params string[] ids)=>new(vehicle,ids.Length,ids.Length,10,100,20,0.1,0.1,"101",36000,100,ids.Length,ids.Length,ids.Length*100,ids.Length*10,ids.Select((id,i)=>new ManifestProDto(id,i+1,"House","","","","",1,100,10,"",60,42,-71)).ToArray(),[],new DateTimeOffset(2040,1,2,6,0,0,TimeSpan.FromHours(-5)));
+     var routes=new[]{Route("NEW","FB-15","FB-10")};
+     ManifestReplanning.ValidateResult(plan.Request,routes);Check(true,"orders can change trucks and sequence");
+@@ -134,7 +154,7 @@ try
+     {
+         await using var sql=await pg.OpenConnectionAsync();
+         if(!sql.Database.StartsWith("aurora_replan_"))throw new Exception("Only disposable replanning databases allowed.");
+-        await sql.ExecuteAsync("INSERT INTO tenant(id,name,slug) VALUES(@id,'Replanning check',@slug)",new{id=tenant.TenantId,slug=tenant.TenantId.ToString()});
++        await sql.ExecuteAsync("INSERT INTO tenant(id,name,slug) VALUES(@id,'Replanning check',@slug) ON CONFLICT(id) DO NOTHING",new{id=tenant.TenantId,slug=tenant.TenantId.ToString()});
+         await Order(17);
+         var added=RoutingInput.Parse(input);added["orders"]!["deliveries"]![0]!["id"]="FB-17";added["orders"]!["deliveries"]![0]!["delivery"]!["locationId"]="FB-17";added["locations"]![1]!["id"]="FB-17";added["reporting"]!["orders"]=new JsonObject{["FB-17"]=new JsonObject{["nativeOrderId"]=17,["nativeStopId"]=170,["nativeStopKind"]="D"}};
+         var combined=await source.IncludeOpenManifests(added.ToJsonString(),origin,null,day,default);
+diff --git a/tests/OrderHoldChecks/Program.cs b/tests/OrderHoldChecks/Program.cs
+index 70868ec..5210012 100644
+--- a/tests/OrderHoldChecks/Program.cs
++++ b/tests/OrderHoldChecks/Program.cs
+@@ -70,6 +70,27 @@ var released=await workspace.CreateDraft(new(order.SourceId,[order.Id],day),"hol
+ Check(OrderWorkspace.OrderIds(released.RequestJson).Contains(order.Id),"clearing a late Hold permits a fresh plan");
+ await workspace.CancelDraft(released.Id,"hold-check",default);
+ 
++// A hold on previously manifested freight must not prevent planning other orders.
++manual=(await store.Manifests(default)).Single(m=>m.Id==manual.Id);
++manual.ManifestDate=day;manual.Vehicle="HLD-TRUCK";manual.Details.OriginTerminal=terminal.Code;
++await store.SaveManifest(manual,false,default);
++manual=(await store.Manifests(default)).Single(m=>m.Id==manual.Id);
++await store.ChangeOrders(manual.Id,new([new(order.SourceId,order.Id)],manual.Revision),false,false,default);
++var unrelated=new TmsOrder{Id="UNRELATED",Customer="Other consignee",TerminalId=terminal.Id,UseConsigneeAddress=true,Latitude=40.2,Longitude=-80.2,Weight=100,Cube=10,Pieces=1};
++await store.SaveOrder(unrelated,true,default);
++order=await Read();order.Hold=true;await store.SaveOrder(order,false,default);
++var independent=await workspace.CreateDraft(new(order.SourceId,[unrelated.Id],day),"hold-check",default);
++Check(OrderWorkspace.OrderIds(independent.RequestJson).SequenceEqual([unrelated.Id]) && ManifestReplanning.Included(independent.RequestJson).Length==0,"a held existing manifest does not block an unrelated new plan");
++Check((await Read()).ManifestId==manual.Id && (await store.Manifests(default)).Single(m=>m.Id==manual.Id).Vehicle=="HLD-TRUCK","skipping a held manifest preserves its membership and truck");
++await workspace.CancelDraft(independent.Id,"hold-check",default);
++var physical=RoutingInput.Parse(independent.RequestJson);physical["reporting"]!.AsObject().Remove("fleetMode");
++physical["vehicles"]=new JsonArray(new JsonObject{["id"]="HLD-TRUCK",["start"]=new JsonObject{["earliestStartTime"]="2040-06-01T06:00:00-04:00"},["end"]=new JsonObject{["latestEndTime"]="2040-06-01T18:00:00-04:00"}},new JsonObject{["id"]="FREE"});
++Check(!RoutingInput.Items(RoutingInput.Parse(await source.ExcludeBookedTrucks(physical.ToJsonString(),day,default))["vehicles"]).Any(v=>RoutingInput.Text(v["id"])=="HLD-TRUCK"),"the skipped held manifest still reserves its physical truck");
++order=await Read();order.Hold=false;await store.SaveOrder(order,false,default);
++var combined=await workspace.CreateDraft(new(order.SourceId,[unrelated.Id],day),"hold-check",default);
++Check(OrderWorkspace.OrderIds(combined.RequestJson).ToHashSet().SetEquals([unrelated.Id,order.Id]) && ManifestReplanning.Included(combined.RequestJson).Single().LocalId==manual.Id,"clearing Hold restores automatic inclusion of the existing manifest");
++await workspace.CancelDraft(combined.Id,"hold-check",default);
++
+ FirebirdRoutingSource Native(ITenantContext who,string key)=>new(new NpgsqlConnectionFactory(dataSource,who),who,Options.Create(new FirebirdRoutingOptions{Enabled=true,TenantId=who.TenantId,SourceKey=key,ConnectionString="unused: PostgreSQL-only hold checks"}));
+ string NativeRequest(string kind,string sourceKey="hold-nova")
+ {

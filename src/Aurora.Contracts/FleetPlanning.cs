@@ -35,7 +35,7 @@ public static class FleetPlanning
         root["reporting"] ??= new JsonObject();
         root["reporting"]!["vehicles"]=new JsonObject();
         root["reporting"]!.AsObject().Remove("unavailableVehicles");
-        foreach(var unit in eligible)root["reporting"]!["vehicles"]![unit.Id]=new JsonObject { ["equipmentType"]=unit.TypeCode };
+        foreach(var unit in eligible)root["reporting"]!["vehicles"]![unit.Id]=new JsonObject { ["equipmentType"]=unit.TypeCode, ["gvwrLb"]=catalog.Types.Single(t=>t.Code==unit.TypeCode).GvwrLb };
         return root.ToJsonString();
     }
     public static string DefaultDrivers(string json, EquipmentCatalogDto catalog)
@@ -77,6 +77,8 @@ public static class FleetPlanning
             var replacement=EquipmentPlanning.Vehicle(catalog.Types.Single(t=>t.Code==unit.TypeCode),id,depot,
                 RoutingInput.Text(truck["start"]?["earliestStartTime"]) ?? "",RoutingInput.Text(truck["end"]?["latestEndTime"]) ?? "");
             replacement["end"]!["locationId"]=destination;
+            if(root["reporting"]?["vehicles"]?[id] is JsonObject metadata)
+                metadata["gvwrLb"]=catalog.Types.Single(t=>t.Code==unit.TypeCode).GvwrLb;
             rebuilt.Add(replacement);
         }
         root["vehicles"]=rebuilt;

@@ -26,6 +26,8 @@ static class ArticleChecks
         check(draft.ShipperAccountId=="" && draft.Order.Shipper=="Article" && draft.Order.OriginAddress=="" && draft.BillToAccountId=="ARTICLE","Clearing origin removes stale branch data and keeps Article billing");
         ArticleDocumentAccounts.Apply(draft,"OTHER");
         check(draft.ShipperAccountId=="" && draft.Order.Customer=="Sample consignee","Unmapped origins never guess a branch or alter the consignee");
+        ArticleDocumentAccounts.Apply(draft,"MCO");
+        check(draft.ShipperAccountId=="" && draft.BillToAccountId=="ARTICLE","MCO has no approved Article branch mapping and does not change the payer");
         var otherTenant=new OrderDocumentDraft{MappingSender="Article",UseArticleTerminalAccounts=true,Order=new(){Shipper="Untouched"}};
         ArticleDocumentAccounts.Configure(otherTenant,[]);
         check(!otherTenant.UseArticleTerminalAccounts && otherTenant.BillToAccountId=="" && otherTenant.Order.Shipper=="Untouched","A client flag cannot enable Article accounts without tenant configuration");

@@ -50,6 +50,7 @@ public static class DockHoursPlanning
         if (starts.Length == 0 || ends.Length == 0) throw new FormatException("Set the route departure and return times before applying dock hours.");
         var from = starts.Min(); var until = ends.Max();
         var locations = root["locations"]!.AsArray();
+        var groupedDurations = GroupedDurations(root);
         foreach (var order in RoutingInput.Orders(root))
         {
             var id = RoutingInput.Text(order["id"])!;
@@ -84,7 +85,8 @@ public static class DockHoursPlanning
             {
                 var start = Max(window.EarliestStart!.Value, RoutingInput.Time(slot["earliestStart"]), apptFrom);
                 var end = Min(window.LatestEnd!.Value, RoutingInput.Time(slot["latestEnd"]));
-                var duration = (task["duration"]?.GetValue<double>() ?? 0) + (slot["preparationDuration"]?.GetValue<double>() ?? 0);
+                var duration = groupedDurations.GetValueOrDefault(id, ServiceDuration(task, id))
+                    + ((slot["preparationDuration"] ?? properties["preparationDuration"])?.GetValue<double>() ?? 0);
                 if (!double.IsFinite(duration) || duration < 0) throw new FormatException($"Order {id} needs a valid unloading duration.");
                 var latest = Min(end.AddSeconds(-duration), RoutingInput.Time(slot["latestStart"]), apptTo);
                 if (latest < start || end <= start) continue;
@@ -104,6 +106,35 @@ public static class DockHoursPlanning
         }
         PlannerEdits.RemoveUnusedLocations(root);
         return root;
+    }
+    // Orders that must share a visit need the same windows, sized for the whole
+    // unloading operation. Per-order latest starts otherwise prevent location grouping.
+    private static Dictionary<string, double> GroupedDurations(JsonObject root)
+    {
+        var locations = RoutingInput.Items(root["locations"]).ToDictionary(l => RoutingInput.Text(l["id"])!);
+        var groups = new Dictionary<string, List<(string Id, double Duration)>>(StringComparer.Ordinal);
+        foreach (var order in RoutingInput.Orders(root))
+        {
+            var id = RoutingInput.Text(order["id"])!;
+            var report = RoutingInput.ReportOrder(root, id);
+            if (report?["keepTogether"]?.GetValue<bool>() != true || report[SnapshotKey] is null
+                || RoutingInput.Text(report["destinationKey"]) is not {} destination || OrderAppointment.Issue(root, id) is not null) continue;
+            var task = RoutingInput.CustomerTask(order)!;
+            var location = (JsonObject)locations[RoutingInput.Text(task["locationId"])!].DeepClone();
+            location.Remove("id");
+            var key = JsonSerializer.Serialize(new[] { destination, location.ToJsonString(), task["timeSlotIds"]?.ToJsonString(),
+                RoutingInput.Appointment(report)?.ToJsonString(), report[SnapshotKey]!.ToJsonString() });
+            if (!groups.TryGetValue(key, out var group)) groups[key] = group = [];
+            group.Add((id, ServiceDuration(task, id)));
+        }
+        return groups.Values.SelectMany(group => group.Select(order => (order.Id, Duration: group.Sum(o => o.Duration))))
+            .ToDictionary(order => order.Id, order => order.Duration, StringComparer.Ordinal);
+    }
+    private static double ServiceDuration(JsonObject task, string id)
+    {
+        var duration = task["duration"]?.GetValue<double>() ?? 0;
+        if (!double.IsFinite(duration) || duration < 0) throw new FormatException($"Order {id} needs a valid unloading duration.");
+        return duration;
     }
     private static DateTimeOffset Max(DateTimeOffset seed, params DateTimeOffset?[] values) => values.OfType<DateTimeOffset>().Append(seed).Max();
     private static DateTimeOffset Min(DateTimeOffset seed, params DateTimeOffset?[] values) => values.OfType<DateTimeOffset>().Append(seed).Min();

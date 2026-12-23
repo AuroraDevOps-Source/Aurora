@@ -12,6 +12,7 @@ public sealed class PtvSettings
 {
     public const string SectionName = "Ptv";
 
+    public string RoutingUrl { get; set; } = "https://api.myptv.com/routing/v1/routes";
     public string BaseUrl { get; set; } = "https://api.myptv.com/routeoptimization/optiflow/v1";
     public string ApiKey { get; set; } = "";
     public int PollIntervalSeconds { get; set; } = 2;

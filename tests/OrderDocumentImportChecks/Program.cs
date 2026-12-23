@@ -325,6 +325,38 @@ Check(NovaImportAddress.Match([novaAddress],"Unknown name","Orlando","FL","32801
 var sparseAddress=new OrderDocumentDraft{Order=new(){Shipper=novaAddress.Name,BillTo=novaAddress.Name}};
 NovaImportAddress.Apply(sparseAddress,[novaAddress]);
 Check(sparseAddress.Order.OriginAddress==novaAddress.Address && sparseAddress.Order.BillToAddress==novaAddress.Address,"Unique named account fills missing shipper and bill-to addresses");
+OrderDocumentDraft CrownTerminal(string cid, params string?[] terminals)
+{
+    using var file = new MemoryStream();
+    using (var zip = new System.IO.Compression.ZipArchive(file, System.IO.Compression.ZipArchiveMode.Create, leaveOpen:true))
+    using (var writer = new StreamWriter(zip.CreateEntry("xl/worksheets/sheet1.xml").Open()))
+    {
+        writer.Write("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>");
+        void Row(params string[] cells)
+        {
+            writer.Write("<row>");
+            for (var i=0; i<cells.Length; i++)
+                writer.Write($"<c r=\"{(char)('A'+i)}\" t=\"inlineStr\"><is><t>{cells[i]}</t></is></c>");
+            writer.Write("</row>");
+        }
+        Row("Ship ID","CID","Pcs","Wt","Shipper","Consignee","Service Date","Service Level","Terminal");
+        foreach (var terminal in terminals)
+            Row("1",cid,"3","72","Sender","Receiver","2026-12-22","Delivery",terminal ?? "");
+        writer.Write("</sheetData></worksheet>");
+    }
+    file.Position=0;
+    return CrownOrderReport.Read(file,TimeZoneInfo.Utc)!.Single();
+}
+var numericCrown=CrownTerminal("9371652"," mht ");
+Check(numericCrown.Order.TerminalCode=="MHT" && numericCrown.Order.Id=="9371652" && numericCrown.TagNumber=="9371652",
+    "Numeric Crown CID uses the Terminal column without changing the tag");
+Check(NovaDocumentImport.Build(numericCrown,nativeSource.NewRecord("orders"),110,eastern).Values["header"]["PB_LOCATION"]=="MHT",
+    "Numeric CID terminal survives Nova save mapping");
+Check(CrownTerminal("DFW9371652","MHT").Order.TerminalCode=="DFW","CID prefix takes priority over the Terminal column");
+Check(string.IsNullOrEmpty(CrownTerminal("9371652","...","").Order.TerminalCode),"Placeholder and empty terminals stay unassigned");
+Check(CrownTerminal("9371652","","mht","MHT").Order.TerminalCode=="MHT","Repeated charges share one terminal");
+try { CrownTerminal("9371652","MHT","DFW"); throw new Exception("Conflicting terminals were accepted"); }
+catch (FormatException ex) { Check(ex.Message.Contains("Terminal"),"Conflicting numeric CID terminals require review"); }
 Console.WriteLine($"{count} total import and Nova address checks passed.");
 if(Environment.GetEnvironmentVariable("DANIELLE_EXTRACTION_CHECK_DIR") is {} extractionDir)
 {

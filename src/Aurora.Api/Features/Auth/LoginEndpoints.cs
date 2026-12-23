@@ -24,7 +24,7 @@ public static class LoginEndpoints
             HttpContext context) =>
         {
             var user = await userManager.FindByNameAsync(request.UserName);
-            if (user is null)
+            if (user is null || !user.IsActive)
             {
                 return Results.Unauthorized();
             }
@@ -46,27 +46,23 @@ public static class LoginEndpoints
                 return Results.Unauthorized();
             }
 
-            if (user.AuroraUser)
             {
                 context.Response.Headers.CacheControl = "no-store";
                 context.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, user.Id.ToString())], "Password"));
                 await using var db = await connections.OpenConnectionAsync(context.RequestAborted);
-                if (request.TenantId is not {} selected)
+                var choices=(await db.QueryAsync<LoginTenant>("SELECT * FROM public.aurora_login_tenants()")).ToArray();
+                if(choices.Length==0)return Results.Unauthorized();
+                var selected=request.TenantId ?? (choices.Length==1?choices[0].Id:(Guid?)null);
+                if (selected is null)
                 {
                     await context.SignOutAsync(IdentityConstants.ApplicationScheme);
-                    var tenants = await db.QueryAsync<LoginTenant>("SELECT * FROM public.aurora_login_tenants()");
-                    return Results.Json(tenants, statusCode: StatusCodes.Status202Accepted);
+                    return Results.Json(choices, statusCode: StatusCodes.Status202Accepted);
                 }
                 if (!await db.ExecuteScalarAsync<bool>("SELECT public.aurora_select_login_tenant(@selected)", new { selected }))
                     return Results.BadRequest();
                 var properties = new AuthenticationProperties();
-                properties.Items["selected_tenant"] = selected.ToString();
+                properties.Items["selected_tenant"] = selected.Value.ToString();
                 await signInManager.SignInAsync(user, properties);
-            }
-            else
-            {
-                if (request.TenantId.HasValue) return Results.BadRequest();
-                await signInManager.SignInAsync(user, isPersistent: false);
             }
             return Results.Ok();
         }).AllowAnonymous();

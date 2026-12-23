@@ -48,6 +48,7 @@ var portProbe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0); portP
 var port = ((IPEndPoint)portProbe.LocalEndpoint).Port; portProbe.Stop();
 using var listener = new HttpListener(); listener.Prefixes.Add($"http://localhost:{port}/"); listener.Start();
 var malformedSubmit = false;
+var roadMode = "clear";
 var providerCost = 88;
 var submits = 0; var stops = 0; var done = false; var rejectStop = false; var rejectPoll = false;
 JsonObject? providerRequest = null;
@@ -59,7 +60,15 @@ var loop = Task.Run(async () =>
         try { context = await listener.GetContextAsync(); } catch { break; }
         var path = context.Request.Url!.AbsolutePath;
         var body = "{}";
-        if (path.EndsWith("/stop"))
+        if (path == "/roads")
+        {
+            if (roadMode == "fail") context.Response.StatusCode = 403;
+            var waypoints = context.Request.QueryString.GetValues("waypoints")!;
+            var restricted = roadMode == "all" || (roadMode == "north" && waypoints.Any(w => w.StartsWith("39.15,")))
+                || (roadMode == "connector" && waypoints.Length > 3);
+            body = restricted ? """{"violated":true,"events":[{"violation":{"type":"PROHIBITED"}}]}""" : """{"violated":false}""";
+        }
+        else if (path.EndsWith("/stop"))
         {
             stops++;
             if (rejectStop) context.Response.StatusCode = 503;
@@ -88,7 +97,7 @@ var loop = Task.Run(async () =>
 var directory = Path.Combine(Path.GetTempPath(), "aurora-session-checks-" + Guid.NewGuid().ToString("N"));
 var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?> { ["Routing:SessionPath"] = directory }).Build();
 var protection = new EphemeralDataProtectionProvider();
-var options = Options.Create(new PtvSettings { ApiKey = "test-only", BaseUrl = $"http://localhost:{port}" });
+var options = Options.Create(new PtvSettings { ApiKey = "test-only", RoutingUrl = $"http://localhost:{port}/roads", BaseUrl = $"http://localhost:{port}" });
 var store = new PlanningSessions(config, new EnvironmentStub(), protection, options);
 ClaimsPrincipal User(string tenant, string subject) => new(new ClaimsIdentity([new Claim("tenant_id", tenant), new Claim("sub", subject)], "test"));
 var owner = User("tenant-a", "user-a");
@@ -214,7 +223,7 @@ Check(Status(await store.Accept(appointmentDto.Id,appointmentSession.Candidates.
 try{await store.Completed(appointmentDto.Id,draftId,owner,default);throw new Exception("Missing appointment reached manifests");}catch(FormatException e)when(e.Message.Contains("requires an appointment")){count++;}
 var appointmentRecovery=Value(await recovered.Poll(appointmentDto.Id,owner,false,default,includeInputs:true));
 Check(appointmentRecovery.Candidates.Single().MissingAppointments.Contains(firstOrder),"required appointment protection survives session recovery");
-listener.Stop(); await loop;
+
 var closed=RoutingInput.Parse(json);
 foreach(var order in RoutingInput.Orders(closed))
 {
@@ -243,6 +252,29 @@ Check(Status(await store.Accept(allAppointmentDto.Id,allAppointmentSession.Candi
 RoutingInput.ReportOrder(appointmentInput,firstOrder)!["hot"]=true;
 var hotAppointmentDto=allAppointmentDto with {Id=Guid.NewGuid(),RequestJson=appointmentInput.ToJsonString()};var hotAppointmentSession=Value(await store.Start(hotAppointmentDto,owner));
 Check(Status(await store.Accept(hotAppointmentDto.Id,hotAppointmentSession.Candidates.Single().Id,owner,default))==409,"Hot without its required appointment blocks plan acceptance");
+roadMode = "north";
+var northInput = dto with { Id = Guid.NewGuid() };
+Check(Status(await store.Start(northInput,owner)) == 200, "mixed access plan submitted");
+Check(RoutingInput.Orders(providerRequest!).Count() == 2 && !providerRequest!.ToJsonString().Contains(firstOrder),
+    "restricted order omitted from solver, including quick update seed");
+Check(providerRequest!["routes"]!.AsArray().Count == 0, "no empty route after removing a restricted seed");
+roadMode = "connector";
+Check(Status(await store.Start(dto with { Id = Guid.NewGuid() },owner)) == 200 &&
+    RoutingInput.Orders(providerRequest!).Count() == 3, "an intermediate restriction alone does not block accessible orders");
+roadMode = "all";
+var beforeRoads = submits;
+var roadsInput = dto with { Id = Guid.NewGuid() };
+var roadsSession = Value(await store.Start(roadsInput,owner));
+Check(roadsSession.Status == "SUCCEEDED" && roadsSession.Result!.Summary!.Unscheduled == 3 && submits == beforeRoads,
+    "entirely restricted batch completes without submitting to OptiFlow");
+Check(PlannerLeftOff.Read(json,roadsSession.Result!).All(o=>o.Reason.Contains("prohibited motor vehicle access") && o.Reason.Contains("USA_5_DELIVERY"))
+    && roadsSession.Result!.RouteDetailWarning!.Contains("3 orders"), "road warning and profile survive the planner display");
+roadMode = "fail";
+var failedCheck = dto with { Id = Guid.NewGuid() };
+Check(Status(await store.Start(failedCheck,owner)) == 502 && submits == beforeRoads, "failed road checks prevent submission");
+roadMode = "clear";
+Check(Status(await store.Start(failedCheck,owner)) == 200 && submits == beforeRoads+1, "retry after access failure is safe");
+listener.Stop(); await loop;
 Directory.Delete(directory, true);
 Console.WriteLine($"{count} planning session checks passed.");
 

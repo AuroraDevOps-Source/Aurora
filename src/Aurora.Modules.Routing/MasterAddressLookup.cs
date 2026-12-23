@@ -11,7 +11,7 @@ public sealed class MasterAddressLookup(HttpClient client, IOptions<PtvSettings>
     public async Task<(NovaMasterEdit Edit, string? Warning)> Resolve(string kind, NovaMasterEdit input, NovaMasterDocument? current, CancellationToken ct)
     {
         var prefix = kind == "terminals" ? "LM_" : "AC_";
-        if (kind == "terminals" && input.UseCoordinates)
+        if (input.UseCoordinates)
         {
             double? Number(string key) => double.TryParse(input.Values.GetValueOrDefault(prefix + key), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : null;
             if (!DataRequirements.HasCoordinates(Number("LATITUDE"), Number("LONGITUDE")))

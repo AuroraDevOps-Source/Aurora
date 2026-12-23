@@ -55,6 +55,7 @@ public sealed class AppLog(NpgsqlDataSource dataSource, ITenantContext tenant, I
         if(path is "/api/auth/nova/redeem" or "/api/auth/nova-launch")return status<400?"Signed in from Nova":"Nova sign-in rejected";
         if (path.Contains("/auth/login")) return status < 400 ? "Logged in" : "Login failed";
         if (path.Contains("/auth/logout")) return "Logged out";
+        if (path.EndsWith("/reset-password")) return status < 400 ? "Reset user password" : "User password reset failed";
         if (path.Contains("/sessions") || path.Contains("/optimizations"))
             action = path.Contains("/accept/") ? "Accepted optimization plan" : path.EndsWith("/stop") ? "Stopped optimization" : "Ran optimization";
         else if (ImportActivity(path) is {} importActivity) action=importActivity;

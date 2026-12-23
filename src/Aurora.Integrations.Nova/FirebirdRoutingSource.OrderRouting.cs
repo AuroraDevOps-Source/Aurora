@@ -108,8 +108,14 @@ public sealed partial class FirebirdRoutingSource
         ValidateSource(json);
         var root=RoutingInput.Parse(json);
         var ids=OrderWorkspace.OrderIds(json).Select(id=>Native(root,id).Order).Distinct().ToArray();
+        var held=await HeldOrderIds(ids,ct);
+        if(held.Count>0)throw new FormatException(OrderHold.Message($"FB-{held.Order().First()}"));
+    }
+
+    private async Task<HashSet<long>> HeldOrderIds(long[] ids,CancellationToken ct)
+    {
+        if(ids.Length==0)return [];
         await using var db=await factory.OpenConnectionAsync(ct);
-        var held=await db.QueryFirstOrDefaultAsync<long?>(new CommandDefinition("SELECT order_id FROM aurora_order_routing WHERE tenant_id=@TenantId AND source_key=@SourceKey AND order_id=ANY(@ids) AND hold",new{tenant.TenantId,Options.SourceKey,ids},cancellationToken:ct));
-        if(held is {} id)throw new FormatException(OrderHold.Message($"FB-{id}"));
+        return (await db.QueryAsync<long>(new CommandDefinition("SELECT order_id FROM aurora_order_routing WHERE tenant_id=@TenantId AND source_key=@SourceKey AND order_id=ANY(@ids) AND hold",new{tenant.TenantId,Options.SourceKey,ids},cancellationToken:ct))).ToHashSet();
     }
 }

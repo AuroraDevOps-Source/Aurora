@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 var count = 0;
 void Check(bool value, string name) { if (!value) throw new Exception("FAIL: " + name); Console.WriteLine("PASS: " + name); count++; }
 void Reject(Action action, string name) { try { action(); } catch (FormatException) { Check(true, name); return; } throw new Exception("FAIL: " + name); }
+DwellChecks.Run(Check,Reject);
 foreach(var workType in new[]{"Delivery","Pickup"})
 {
     var holdSource=Guid.NewGuid();var holdTenant=Guid.NewGuid();var holdTerminal=new TerminalDto{Code="HOLD",Latitude=40,Longitude=-80};
@@ -233,10 +234,11 @@ listener.Start();
 var submitted = new List<JsonObject>();
 var stub = Task.Run(async () =>
 {
-    for (var i = 0; i < 4; i++)
+    while (true)
     {
         var context = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(15));
-        var body = reusable.ToJsonString();
+        var roads = context.Request.Url!.AbsolutePath == "/roads";
+        var body = roads ? """{"violated":false}""" : reusable.ToJsonString();
         if (context.Request.HttpMethod == "POST")
         {
             using var reader = new StreamReader(context.Request.InputStream);
@@ -249,11 +251,12 @@ var stub = Task.Run(async () =>
         context.Response.ContentLength64 = bytes.Length;
         await context.Response.OutputStream.WriteAsync(bytes);
         context.Response.Close();
+        if (!roads && context.Request.HttpMethod == "GET" && submitted.Count == 2) break;
     }
 });
 var service = new OptimizationService(Microsoft.Extensions.Options.Options.Create(new PtvSettings
 {
-    BaseUrl = $"http://localhost:{testPort}", ApiKey = "synthetic-test-only", PollIntervalSeconds = 1
+    RoutingUrl = $"http://localhost:{testPort}/roads", BaseUrl = $"http://localhost:{testPort}", ApiKey = "synthetic-test-only", PollIntervalSeconds = 1
 }));
 using var testTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
 var fullResult = await service.OptimizeAsync("test.json", edited.ToJsonString(), testTimeout.Token);

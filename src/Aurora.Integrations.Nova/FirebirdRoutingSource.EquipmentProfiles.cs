@@ -34,6 +34,7 @@ public sealed partial class FirebirdRoutingSource
     public async Task<EquipmentRoutingProfile> SaveEquipmentProfile(long id, EquipmentRoutingProfileEdit input, CancellationToken ct)
     {
         EquipmentRoutingProfiles.Validate(input.Profile);
+        if(input.GvwrLb is <=0 or >2000000)throw new FormatException("Enter a valid GVWR in pounds.");
         await using var pg = await factory.OpenConnectionAsync(ct);
         await using var tx = await pg.BeginTransactionAsync(ct);
         await Lock(pg, tx, ct);
@@ -55,6 +56,13 @@ public sealed partial class FirebirdRoutingSource
             var fields=record.Parts.Single(p=>p.Key=="header").Fields.ToDictionary(f=>f.Key,f=>f.Value);
             if(template.Fields(true).Any(pair=>!EquipmentTypeTemplate.SameNumber(fields.GetValueOrDefault(pair.Key),pair.Value)))throw new FormatException("Equipment values changed. Reopen the equipment before saving its type details.");
         }
+        if(input.Interior is {} exactInterior)
+        {
+            var native=exactInterior.AsDimensions().Fields(true);
+            var fields=record.Parts.Single(p=>p.Key=="header").Fields.ToDictionary(f=>f.Key,f=>f.Value);
+            if(native.Where(p=>p.Key.StartsWith("EH_INT_")).Any(p=>!EquipmentTypeTemplate.SameNumber(fields.GetValueOrDefault(p.Key),p.Value)))
+                throw new FormatException("Interior dimensions changed. Reopen the equipment.");
+        }
         var defaultDriver = input.SetDefaultDriver ? input.DefaultDriverId : current.DefaultDriverId;
         if(defaultDriver is {} driverId)
         {
@@ -63,7 +71,7 @@ public sealed partial class FirebirdRoutingSource
             if(driver is null || !string.Equals(driver.Terminal,terminal,StringComparison.OrdinalIgnoreCase))
                 throw new FormatException("Choose a default driver from the truck's terminal, or select No default driver.");
         }
-        var saved = new EquipmentRoutingProfile(input.Profile, current.Revision+1){EquipmentType=input.EquipmentType??current.EquipmentType,DefaultDriverId=defaultDriver};
+        var saved = new EquipmentRoutingProfile(input.Profile, current.Revision+1){Interior=input.Interior??current.Interior,GvwrLb=input.SetGvwr?input.GvwrLb:current.GvwrLb,EquipmentType=input.EquipmentType??current.EquipmentType,DefaultDriverId=defaultDriver};
         await pg.ExecuteAsync(new CommandDefinition("""
             INSERT INTO routing_equipment_type(tenant_id,code,data) VALUES(@TenantId,@code,CAST(@data AS jsonb))
             ON CONFLICT(tenant_id,code) DO UPDATE SET data=excluded.data,updated_utc=now()
@@ -77,15 +85,21 @@ public sealed partial class FirebirdRoutingSource
         await using var pg = await factory.OpenConnectionAsync(ct);
         var keys = catalog.Types.ToDictionary(t=>EquipmentProfileKey(long.Parse(t.Code[5..],System.Globalization.CultureInfo.InvariantCulture)));
         if(keys.Count==0) return;
-        var rows = await pg.QueryAsync<EquipmentProfileRow>(new CommandDefinition(
-            "SELECT code,data::text AS Json FROM routing_equipment_type WHERE tenant_id=@TenantId AND code=ANY(@codes)",
-            new { tenant.TenantId, codes=keys.Keys.ToArray() }, cancellationToken:ct));
+        var rows = await EquipmentProfiles(pg, keys.Keys.ToArray(), ct);
         foreach(var row in rows)
         {
             var setting = JsonSerializer.Deserialize<EquipmentRoutingProfile>(row.Json)!;
             EquipmentRoutingProfiles.Validate(setting.Profile);
             var type = keys[row.Code];
             type.RoutingProfile = setting.Profile;
+            type.GvwrLb = setting.GvwrLb;
+            if(setting.EquipmentType is null && setting.Interior is {} exactInterior)
+            {
+                double? Exact(double? native,decimal? saved)=>saved is {} value&&native==(double)decimal.Round(value,1,MidpointRounding.AwayFromZero)?(double)value:native;
+                type.InteriorLength=Exact(type.InteriorLength,exactInterior.Length);
+                type.InteriorWidth=Exact(type.InteriorWidth,exactInterior.Width);
+                type.InteriorHeight=Exact(type.InteriorHeight,exactInterior.Height);
+            }
             if(setting.EquipmentType is {} template)
             {
                 type.PlanningTypeCode=template.Code;type.CargoType=template.FreightType;type.LoadPosition=template.LoadingAccess;
@@ -101,5 +115,10 @@ public sealed partial class FirebirdRoutingSource
             type.PowerOnly = false;
         }
     }
+    private Task<IEnumerable<EquipmentProfileRow>> EquipmentProfiles(Npgsql.NpgsqlConnection pg, string[] codes, CancellationToken ct) =>
+        pg.QueryAsync<EquipmentProfileRow>(new CommandDefinition(
+            "SELECT code,data::text AS Json FROM routing_equipment_type WHERE tenant_id=@TenantId AND code=ANY(@codes)",
+            new { tenant.TenantId, codes }, cancellationToken:ct));
+
     private sealed record EquipmentProfileRow(string Code, string Json);
 }

@@ -88,6 +88,9 @@ public sealed class LocalPlanningDataSource(NpgsqlConnectionFactory factory,ITen
               AND COALESCE(m.details->>'DestinationTerminal','')=@destination
               AND COALESCE(m.details->>'OptimizationLocked','false')<>'true'
               AND NOT EXISTS(SELECT 1 FROM aurora_manifest_order a WHERE a.tenant_id=m.tenant_id AND a.manifest_id=m.id AND a.source_id<>@sourceId)
+              AND NOT EXISTS(SELECT 1 FROM aurora_manifest_order a JOIN aurora_order o
+                ON (o.tenant_id,o.source_id,o.id)=(a.tenant_id,a.source_id,a.order_id)
+                WHERE a.tenant_id=m.tenant_id AND a.manifest_id=m.id AND o.routing_hold)
             ORDER BY m.planning_id
             """,new{tenant.TenantId,date=date.ToDateTime(TimeOnly.MinValue),origin=origin.Code,destination=destination?.Code??"",sourceId},cancellationToken:ct))).ToArray();
         var included=new List<ReplanManifest>();

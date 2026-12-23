@@ -108,6 +108,13 @@ builder.Services.AddAuthentication(options =>
     options.Cookie.SameSite = allowEmbeddedLogin ? SameSiteMode.None : SameSiteMode.Lax;
     options.ExpireTimeSpan = TimeSpan.FromHours(8);
     options.SlidingExpiration = false;
+    // Reject pre-reset sign-in cookies before they can obtain another authorization code.
+    options.Events.OnValidatePrincipal = async context =>
+    {
+        var signIn = context.HttpContext.RequestServices.GetRequiredService<SignInManager<ApplicationUser>>();
+        if (await signIn.ValidateSecurityStampAsync(context.Principal) is null)
+            context.RejectPrincipal();
+    };
     // API, not a browsable site — a 302 to a login page makes no sense here.
     options.Events.OnRedirectToLogin = context =>
     {
@@ -142,7 +149,7 @@ builder.Services.AddOpenIddict()
         options.RegisterScopes(Scopes.OpenId, Scopes.Profile, Scopes.Roles, Scopes.OfflineAccess);
 
         options.SetAccessTokenLifetime(
-            TimeSpan.FromMinutes(builder.Configuration.GetValue("Auth:AccessTokenMinutes", 12)));
+            TimeSpan.FromMinutes(builder.Configuration.GetValue("Auth:AccessTokenMinutes", 5)));
         options.SetRefreshTokenLifetime(TimeSpan.FromDays(14));
 
         if (builder.Environment.IsDevelopment())
@@ -182,6 +189,7 @@ builder.Services.AddOpenIddict()
     .AddValidation(options =>
     {
         options.UseLocalServer();
+        options.AddAudiences("aurora-api", DirectoryIdentity.Audience);
         options.UseAspNetCore();
     });
 
@@ -230,11 +238,15 @@ builder.Services.AddHostedService<IntegrationSyncWorker>();
 builder.Services.AddScoped<Aurora.Modules.Routing.IExternalWorkspaceReset>(sp => sp.GetRequiredService<Aurora.Integrations.Nova.FirebirdRoutingSource>());
 builder.Services.AddScoped<NovaUserConnections>();
 builder.Services.AddScoped<AdminUsers>();
+builder.Services.AddScoped<DirectoryTenants>();
+builder.Services.AddScoped<PersonalApplications>();
 builder.Services.AddHttpClient<IInvitationEmail, ResendInvitationEmail>(client => client.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddScoped<TenantSettingsService>();
 builder.Services.AddScoped<OrderImportHistoryStore>();
 builder.Services.AddScoped<OrderDocumentConversion>();
 builder.Services.AddScoped<FreightOpsDocumentGateway>();
+builder.Services.AddHttpClient("WestDelivery", client => client.Timeout = TimeSpan.FromMinutes(2))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddHttpClient("FreightOpsDocuments").ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<DocumentMappingStore>();
 builder.Services.AddScoped<AppLog>();
@@ -342,6 +354,8 @@ loggedApi.MapNovaLaunch();
 loggedApi.MapNovaApiLaunch();
 loggedApi.MapAccountPasswordEndpoints();
 loggedApi.MapAdminUserEndpoints();
+loggedApi.MapDirectoryTenantEndpoints();
+loggedApi.MapPersonalApplicationEndpoints();
 loggedApi.MapUpdateNoticeEndpoints();
 loggedApi.MapTenantSettingsEndpoints();
 loggedApi.MapAppLogEndpoints();

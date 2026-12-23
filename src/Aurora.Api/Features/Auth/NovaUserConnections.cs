@@ -43,7 +43,7 @@ public sealed class NovaUserConnections(IDataProtectionProvider protection,IOpti
     {
         if(saved is null)return new(){Enabled=false};
         var cs=new FbConnectionStringBuilder{DataSource=saved.Host,Port=saved.Port,Database=saved.Database,UserID=saved.UserName,Password=Protector.Unprotect(saved.ProtectedPassword),Charset="UTF8",ConnectionTimeout=10};
-        return new(){Enabled=true,TenantId=tenantId,ConnectionString=cs.ConnectionString,SourceKey=saved.SourceKey,ReadyStatus=Default.ReadyStatus,TimeZoneId=string.IsNullOrWhiteSpace(saved.TimeZoneId)?Default.TimeZoneId:TimeZoneInfo.FindSystemTimeZoneById(saved.TimeZoneId).Id,ServiceSeconds=Default.ServiceSeconds,Lykes=Default.LykesForSource(tenantId,saved.SourceKey)};
+        return new(){Enabled=true,TenantId=tenantId,ConnectionString=cs.ConnectionString,SourceKey=saved.SourceKey,ReadyStatus=Default.ReadyStatus,TimeZoneId=string.IsNullOrWhiteSpace(saved.TimeZoneId)?Default.TimeZoneId:TimeZoneInfo.FindSystemTimeZoneById(saved.TimeZoneId).Id,ServiceSeconds=Default.ServiceSeconds,LoadTypes=Default.TenantId==tenantId && Default.SourceKey==saved.SourceKey ? Default.LoadTypes : new(),Lykes=Default.LykesForSource(tenantId,saved.SourceKey)};
     }
 }
 
@@ -54,18 +54,14 @@ public sealed class UserAccessMiddleware(RequestDelegate next)
         if(context.Request.Path.StartsWithSegments("/api/v1") && context.User.Identity?.IsAuthenticated==true)
         {
             await using var db=await factory.OpenConnectionAsync(context.RequestAborted);
+            var access=await DirectoryIdentity.Load(db,tenant.TenantId,tenant.UserId,context.RequestAborted);
+            if(access is null){context.Response.StatusCode=401;return;}
+            access.ApplyRoles(context.User);
+            var shared=context.Request.Path.StartsWithSegments("/api/v1/directory") ||
+                context.Request.Path.StartsWithSegments("/api/v1/me") || context.Request.Path.StartsWithSegments("/api/v1/admin/users");
+            if(!shared && !access.Applications.Contains("aurora")){context.Response.StatusCode=403;return;}
             var membership=await db.QuerySingleOrDefaultAsync<Member>(new CommandDefinition("SELECT public.aurora_tenant_nova_connection() AS Json FROM user_tenant m JOIN tenant t ON t.id=m.tenant_id WHERE m.tenant_id=@TenantId AND m.user_id=@UserId AND (t.is_active OR NOT EXISTS (SELECT 1 FROM \"AspNetUsers\" u WHERE u.\"Id\"=@UserId AND u.\"Aurora_User\"))",new{tenant.TenantId,tenant.UserId},cancellationToken:context.RequestAborted));
             if(membership is null){context.Response.StatusCode=401;return;}
-            var roles=(await db.QueryAsync<string>(new CommandDefinition("""
-                SELECT r."Name" FROM "AspNetUserRoles" ur JOIN "AspNetRoles" r ON r."Id"=ur."RoleId"
-                WHERE ur."TenantId"=@TenantId AND ur."UserId"=@UserId AND r."Name" LIKE 'aurora:%'
-                """,new{tenant.TenantId,tenant.UserId},cancellationToken:context.RequestAborted))).ToArray();
-            // Authorization sees current levels, so demotion/deletion takes effect on the next API request.
-            foreach(var identity in context.User.Identities)
-            {
-                foreach(var claim in identity.Claims.Where(c=>c.Type==identity.RoleClaimType && c.Value.StartsWith("aurora:")).ToArray())identity.RemoveClaim(claim);
-            }
-            if(context.User.Identity is ClaimsIdentity current)foreach(var role in roles)current.AddClaim(new Claim(current.RoleClaimType,role));
             if(Aurora.Api.Features.Routing.DocumentDestinationGuard.LegacyDocumentPath(context.Request.Path.Value??""))
             {
                 var freightJson=await db.QuerySingleOrDefaultAsync<string>(new CommandDefinition("SELECT public.aurora_tenant_data_entry_configuration()",cancellationToken:context.RequestAborted));

@@ -14,6 +14,8 @@ public sealed class UserTenantConfiguration : IEntityTypeConfiguration<UserTenan
         builder.Property(ut => ut.TenantId).HasColumnName("tenant_id");
         builder.Property(ut => ut.UserId).HasColumnName("user_id");
         builder.Property(ut => ut.IsDefault).HasColumnName("is_default");
+        builder.Property(ut => ut.IsActive).HasColumnName("is_active");
+        builder.Property(ut => ut.AccessLevel).HasColumnName("access_level");
         builder.Property(ut => ut.JoinedUtc).HasColumnName("joined_utc");
 
         builder.HasOne<Tenant>().WithMany().HasForeignKey(ut => ut.TenantId).OnDelete(DeleteBehavior.Cascade);

@@ -26,6 +26,9 @@ JsonObject[] Slots(JsonObject root,string id="D1")
     var task=RoutingInput.CustomerTask(RoutingInput.Orders(root).Single(o=>RoutingInput.Text(o["id"])==id))!;
     return RoutingInput.Items(RoutingInput.Items(root["locations"]).Single(l=>RoutingInput.Text(l["id"])==RoutingInput.Text(task["locationId"]))["stopProperties"]?["timeSlots"]).ToArray();
 }
+var withSetup=Input(Week());
+withSetup["locations"]![1]!["stopProperties"]=new JsonObject{["preparationDuration"]=1200};
+Check(RoutingInput.Time(Slots(Prepare(withSetup))[0]["latestStart"])!.Value.TimeOfDay==new TimeSpan(11,10,0),"shared setup counts toward dock closing time");
 var unrestricted=Prepare(Input(null));
 Check(Slots(unrestricted).Length==0,"missing schedules leave deliveries unrestricted");
 var monday=Prepare(Input(Week()));var slots=Slots(monday);
@@ -35,6 +38,32 @@ Check(RoutingInput.Time(slots[1]["latestEnd"])!.Value.Hour==16,"closing time is 
 Check(Slots(monday,"D2").Length==0,"orders at the same coordinates do not inherit another order's hours");
 Check(RoutingInput.Describe(monday,"D1")!.DockHours is {Windows.Count:2,Issue:null},"applicable dock hours are available to preview and result displays");
 Check(JsonNode.DeepEquals(monday,Prepare(monday)),"preparing twice is idempotent");
+
+var together=Input(Week());
+together["reporting"]!["orders"]!["D2"]=together["reporting"]!["orders"]!["D1"]!.DeepClone();
+foreach(var id in new[]{"D1","D2"})
+{
+    RoutingInput.ReportOrder(together,id)!["destinationKey"]="C1-SAME-DOCK";
+    RoutingInput.ReportOrder(together,id)!["keepTogether"]=true;
+}
+together["orders"]!["deliveries"]![1]!["delivery"]!["duration"]=3600;
+var grouped=RoutingInput.Parse(PlanningRequest.Prepare(new(Guid.NewGuid(),"together.json",together.ToJsonString(),null,10)));
+var groupedIds=RoutingInput.Orders(grouped).Select(o=>RoutingInput.Text(RoutingInput.CustomerTask(o)!["locationId"])!).Distinct().ToArray();
+Check(groupedIds.Length==1 && RoutingInput.Items(grouped["locations"]).Single(l=>RoutingInput.Text(l["id"])==groupedIds[0])["stopProperties"]?["taskAggregation"]?.GetValue<string>()=="REQUIRED","different unloading times preserve Keep Deliveries Together with dock hours");
+Check(RoutingInput.Time(Slots(grouped)[0]["latestStart"])!.Value.TimeOfDay==new TimeSpan(10,30,0),"a shared dock visit reserves the combined 90-minute unloading time");
+Check(JsonNode.DeepEquals(grouped,RoutingInput.Parse(CustomerPlanningRequest.GroupLocations(RoutingInput.Prepare(grouped.ToJsonString())))),"grouped dock requests remain stable when prepared again");
+var narrow=(JsonObject)together.DeepClone();
+foreach(var id in new[]{"D1","D2"})
+{
+    var hours=Week();hours.Week.Single(d=>d.Day==DayOfWeek.Monday).Windows=[new(){Open="08:00",Close="09:00"}];
+    RoutingInput.ReportOrder(narrow,id)![DockHoursPlanning.SnapshotKey]=JsonSerializer.SerializeToNode(new DockHoursSnapshot("C1","same-address",1,hours));
+}
+var blockedGroup=Prepare(narrow);
+Check(RoutingInput.Orders(blockedGroup).All(o=>DockHoursPlanning.Issue(blockedGroup,RoutingInput.Text(o["id"])!) is not null),"a window too short for the combined visit blocks the whole mandatory group");
+var separate=(JsonObject)together.DeepClone();RoutingInput.ReportOrder(separate,"D2")!["destinationKey"]="OTHER-DOCK";
+Check(RoutingInput.Time(Slots(Prepare(separate))[0]["latestStart"])!.Value.TimeOfDay==new TimeSpan(11,30,0),"different destinations do not share unloading duration");
+var requiredGroup=(JsonObject)together.DeepClone();RoutingInput.ReportOrder(requiredGroup,"D2")!["appointmentRequired"]=true;
+Check(RoutingInput.Time(Slots(Prepare(requiredGroup))[0]["latestStart"])!.Value.TimeOfDay==new TimeSpan(11,30,0),"orders blocked by missing appointments do not consume another delivery's receiving window");
 
 var saturday=Prepare(Input(Week(),"2026-12-12"));
 Check(DockHoursPlanning.Issue(saturday,"D1")!.Contains("closed"),"closed days leave a clear scheduling reason");

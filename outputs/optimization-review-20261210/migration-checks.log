@@ -1,0 +1,90 @@
+2026-12-10 09:00:30 -05:00 [INF] Beginning database upgrade
+2026-12-10 09:00:30 -05:00 [INF] Checking whether journal table exists
+2026-12-10 09:00:30 -05:00 [INF] Journal table does not exist
+2026-12-10 09:00:30 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0001_tenant.sql'
+2026-12-10 09:00:30 -05:00 [INF] Checking whether journal table exists
+2026-12-10 09:00:30 -05:00 [INF] Creating the "schemaversions" table
+2026-12-10 09:00:30 -05:00 [INF] The "schemaversions" table has been created
+2026-12-10 09:00:30 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0002_identity_core.sql'
+2026-12-10 09:00:30 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0003_user_tenant.sql'
+2026-12-10 09:00:30 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0004_user_roles_tenant_scoped.sql'
+2026-12-10 09:00:30 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0005_openiddict_stores.sql'
+2026-12-10 09:00:30 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0006_route_plan.sql'
+2026-12-10 09:00:30 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0007_seed_dev_tenant_and_routes.sql'
+2026-12-10 09:00:30 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0008_product_and_entitlement.sql'
+2026-12-10 09:00:30 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0009_product_scoped_roles.sql'
+2026-12-10 09:00:30 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0010_routing_equipment.sql'
+2026-12-10 09:00:30 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0011_auroratms_product.sql'
+2026-12-10 09:00:30 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0012_aurora_orders_manifests.sql'
+2026-12-10 09:00:30 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0013_aurora_order_statuses.sql'
+2026-12-10 09:00:30 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0014_tms_crud.sql'
+2026-12-10 09:00:30 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0015_terminals.sql'
+2026-12-10 09:00:30 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0016_customers.sql'
+2026-12-10 09:00:30 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0017_transportation_nodes_and_batches.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0018_freight_workflow.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0019_routing_status_configuration.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0020_user_nova_connections.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0021_shared_nova_databases.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0022_applog.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0023_applog_view.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0024_terminal_routing.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0025_nova_launch.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0026_nova_api_launch.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0027_order_routing.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0028_pickup_statuses.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0029_customer_planning.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0030_integration_sync.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0031_sync_import.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0032_local_drivers.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0033_local_planning.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0034_equipment_revisions.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0035_equipment_deletion.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0036_sync_runtime.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0037_workspace_source_scope.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0038_sync_worker_credentials.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0039_sync_source_metadata.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0040_tenant_settings.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0041_additional_tenant_connections.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0042_sync_connections.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0043_freightops_sync_requests.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0044_freightops_runtime.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0045_freightops_launcher_url.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0046_nova_goglobal_product.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0047_integration_staging.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0048_equipment_type_profiles.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0049_optimization_driver_cost.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0050_tenant_navigation.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0051_order_import_history.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0052_large_order_import_history.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0053_document_extraction_instructions.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0054_aurora_user_tenant_selection.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0055_global_document_settings.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0056_document_mapping_rules.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0057_first_login_invitation.sql'
+2026-12-10 09:00:31 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0058_import_review_counts.sql'
+2026-12-10 09:00:32 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0059_document_bol_mapping.sql'
+2026-12-10 09:00:32 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0060_update_notice.sql'
+2026-12-10 09:00:32 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0061_update_notice_message.sql'
+2026-12-10 09:00:32 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0062_import_failure_reasons.sql'
+2026-12-10 09:00:32 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0063_document_form_rules.sql'
+2026-12-10 09:00:32 -05:00 [INF] Executing Database Server script 'Aurora.Migrations.Scripts.0064_account_mapping_scope.sql'
+2026-12-10 09:00:32 -05:00 [ERR] Upgrade failed due to an unexpected exception: System.InvalidOperationException: Variable r has no value defined
+   at DbUp.Engine.Preprocessors.VariableSubstitutionSqlParser.<>c__DisplayClass3_0.<ReplaceVariables>b__1(String name) in /_/src/dbup-core/Engine/Preprocessors/VariableSubstitutionSqlParser.cs:line 51
+   at DbUp.Engine.Preprocessors.VariableSubstitutionSqlParser.ReadCustomStatement() in /_/src/dbup-core/Engine/Preprocessors/VariableSubstitutionSqlParser.cs:line 100
+   at DbUp.Support.SqlParser.Parse() in /_/src/dbup-core/Support/SqlParser.cs:line 76
+   at DbUp.Engine.Preprocessors.VariableSubstitutionSqlParser.ReplaceVariables(IDictionary`2 variables) in /_/src/dbup-core/Engine/Preprocessors/VariableSubstitutionSqlParser.cs:line 57
+   at DbUp.Engine.Preprocessors.VariableSubstitutionPreprocessor.Process(String contents) in /_/src/dbup-core/Engine/Preprocessors/VariableSubstitutionPreprocessor.cs:line 30
+   at DbUp.Support.ScriptExecutor.PreprocessScriptContents(SqlScript script, IDictionary`2 variables) in /_/src/dbup-core/Support/ScriptExecutor.cs:line 115
+   at DbUp.Support.ScriptExecutor.Execute(SqlScript script, IDictionary`2 variables) in /_/src/dbup-core/Support/ScriptExecutor.cs:line 129
+   at DbUp.Engine.UpgradeEngine.PerformUpgrade() in /_/src/dbup-core/Engine/UpgradeEngine.cs:line 87
+Variable r has no value defined
+
+System.InvalidOperationException: Variable r has no value defined
+   at DbUp.Engine.Preprocessors.VariableSubstitutionSqlParser.<>c__DisplayClass3_0.<ReplaceVariables>b__1(String name) in /_/src/dbup-core/Engine/Preprocessors/VariableSubstitutionSqlParser.cs:line 51
+   at DbUp.Engine.Preprocessors.VariableSubstitutionSqlParser.ReadCustomStatement() in /_/src/dbup-core/Engine/Preprocessors/VariableSubstitutionSqlParser.cs:line 100
+   at DbUp.Support.SqlParser.Parse() in /_/src/dbup-core/Support/SqlParser.cs:line 76
+   at DbUp.Engine.Preprocessors.VariableSubstitutionSqlParser.ReplaceVariables(IDictionary`2 variables) in /_/src/dbup-core/Engine/Preprocessors/VariableSubstitutionSqlParser.cs:line 57
+   at DbUp.Engine.Preprocessors.VariableSubstitutionPreprocessor.Process(String contents) in /_/src/dbup-core/Engine/Preprocessors/VariableSubstitutionPreprocessor.cs:line 30
+   at DbUp.Support.ScriptExecutor.PreprocessScriptContents(SqlScript script, IDictionary`2 variables) in /_/src/dbup-core/Support/ScriptExecutor.cs:line 115
+   at DbUp.Support.ScriptExecutor.Execute(SqlScript script, IDictionary`2 variables) in /_/src/dbup-core/Support/ScriptExecutor.cs:line 129
+   at DbUp.Engine.UpgradeEngine.PerformUpgrade() in /_/src/dbup-core/Engine/UpgradeEngine.cs:line 87

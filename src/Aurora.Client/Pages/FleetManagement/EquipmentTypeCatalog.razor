@@ -43,6 +43,10 @@
                     </fieldset>
                     <fieldset class="record-section" disabled="@_busy"><legend>Optimization</legend>
                         <div class="record-fields">
+                            <label class="field">Interior length (in)<InputNumber @bind-Value="LengthIn" min="0" step="any" /></label>
+                            <label class="field">Interior width (in)<InputNumber @bind-Value="WidthIn" min="0" step="any" /></label>
+                            <label class="field">Interior height (in)<InputNumber @bind-Value="HeightIn" min="0" step="any" /></label>
+                            <label class="field">GVWR (lb)<InputNumber @bind-Value="_edit.GvwrLb" min="1" max="2000000" /></label>
                             <label class="field">Payload capacity (lb)<InputNumber @bind-Value="_edit.Payload" min="0" step="any" /></label>
                             <label class="field">Cubic planning capacity (ft³)<InputNumber @bind-Value="_edit.Cubes" min="1" step="1" /></label>
                             <label class="field">PTV routing profile<InputSelect @bind-Value="_edit.RoutingProfile">@foreach(var profile in EquipmentRoutingProfiles.Choices){<option value="@profile.Key">@profile.Value (@profile.Key)</option>}</InputSelect></label>
@@ -59,6 +63,14 @@
     const string Url="api/v1/aurora/firebird/equipment-types";
     EquipmentTypeTemplate[] _types=[];
     EquipmentTypeTemplate _edit=Blank();
+    static decimal? Inches(decimal? feet)=>feet is {} n?decimal.Round(n*12,5):null;
+    decimal? LengthIn {get=>Inches(_edit.InteriorLength);set{_edit.InteriorLength=value/12;CalculateCube();}}
+    decimal? WidthIn {get=>Inches(_edit.InteriorWidth);set{_edit.InteriorWidth=value/12;CalculateCube();}}
+    decimal? HeightIn {get=>Inches(_edit.InteriorHeight);set{_edit.InteriorHeight=value/12;CalculateCube();}}
+    void CalculateCube()
+    {
+        if(EquipmentTypeTemplate.Cube(LengthIn,WidthIn,HeightIn) is {} capacity)_edit.Cubes=capacity;
+    }
     bool _busy,_loaded,_existing,_editing;
     string _search="";
     string? _error,_message;

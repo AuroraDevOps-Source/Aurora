@@ -4,7 +4,7 @@ namespace Aurora.Contracts;
 
 public static class FreightVocabulary
 {
-    public static readonly string[] BillTypes = ["LTL", "FTL", "Air Freight", "Intermodal", "Brokerage", "Small Parcel", "Recovery"];
+    public static readonly string[] BillTypes = ["LTL", "FTL", "Air Freight", "Intermodal", "Brokerage", "Small Parcel", "Recovery", "White Glove"];
     public static readonly string[] Kinds = ["Movement", "Warehouse", "Storage"];
     public static readonly string[] MovementTypes = ["Pickup", "Linehaul", "Delivery", "Recovery", "Return to dock"];
     public static readonly string[] Roles = ["Carrier", "Managing partner", "Broker", "Information only"];

@@ -2,6 +2,10 @@ namespace Aurora.Contracts;
 
 public sealed class NovaDriver
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? LicenseClass {get;set;}
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? Qualifications {get;set;}
     public long Id {get;set;}
     public string Revision {get;set;}="";
     public string Number {get;set;}="";

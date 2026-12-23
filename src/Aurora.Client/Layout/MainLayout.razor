@@ -35,14 +35,17 @@
                 <MudMenu Label="@(context.User.Identity?.Name ?? "Account")" Class="aurora-user-menu ml-auto"
                          Color="Color.Inherit" Size="Size.Small"
                          Dense="true" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                    <MudMenuItem Href="/account/apps">My apps</MudMenuItem>
+                    @if(_canManageUsers){<MudMenuItem Href="/account/users">Users &amp; access</MudMenuItem>}
+                    @if(_isPlatformAdmin){<MudMenuItem Href="/account/companies">Companies</MudMenuItem>}
                     <MudMenuItem Icon="@Icons.Material.Outlined.Logout" Disabled="@_loggingOut" OnClick="LogOutAsync">
-                        @(_loggingOut ? "Logging outâ€¦" : "Logout")
+                        @(_loggingOut ? "Logging out..." : "Logout")
                     </MudMenuItem>
                 </MudMenu>
                 @if(_isAdmin || _canViewLog)
                 {
                 <MudMenu Icon="@Icons.Material.Filled.Settings" aria-label="Admin" Color="Color.Inherit" Size="Size.Small" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
-                    <MudMenuItem Icon="@Icons.Material.Outlined.People" OnClick="@(() => Navigation.NavigateTo("/aurora/users"))">Users</MudMenuItem>
+                    @if(_canManageUsers){<MudMenuItem Icon="@Icons.Material.Outlined.People" Href="/account/users">Users &amp; access</MudMenuItem>}
                     @if (_isAdmin)
                     {
                     <MudMenuItem Icon="@Icons.Material.Outlined.Settings" OnClick="@(() => _showSettings=true)">Settings</MudMenuItem>
@@ -72,7 +75,7 @@
                         }
                         else if (_navigation is null)
                         {
-                            <p class="pa-4" role="status">Loading company navigation�</p>
+                            <p class="pa-4" role="status">Loading company navigation…</p>
                         }
                         else if (CurrentPath == "/" || !_navigation.Optimization)
                         {
@@ -96,6 +99,7 @@
     private bool _isAdmin, _canViewLog, _showSettings;
     private bool _showTenant, _canPublish, _showAlert;
     private bool _loggingOut;
+    private bool _canManageUsers,_isPlatformAdmin;
     private TenantNavigationSettings? _navigation;
     private bool _menuError;
     private string CurrentPath => new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/').ToLowerInvariant() is { Length: > 0 } path ? path : "/";
@@ -154,7 +158,7 @@
         var user = AuthState is null ? null : (await AuthState).User;
         if (user?.Identity?.IsAuthenticated != true)
         {
-            _isAdmin = _canViewLog = _canPublish = false;
+            _isAdmin = _canViewLog = _canPublish = _canManageUsers = _isPlatformAdmin = false;
             _products = [];
             _navigation = null;
             return;
@@ -164,6 +168,9 @@
         // failure must not hide navigation; successful responses still reflect demotions.
         // Every destination/API continues to enforce its own authorization.
         _isAdmin = user.IsInRole("aurora:Admin");
+        _canManageUsers=user.IsInRole("TenantAdmin") || user.IsInRole("AuroraAdmin");
+        _isPlatformAdmin=user.IsInRole("AuroraAdmin");
+        try{var directory=await Api.GetFromJsonAsync<DirectorySession>("api/v1/directory/session");_canManageUsers=directory?.CanManageUsers==true;_isPlatformAdmin=directory?.CanManageTenants==true;}catch(HttpRequestException){}catch(TaskCanceledException){}
         _canViewLog = _isAdmin || user.IsInRole("aurora:PowerUser");
         await LoadMenu();
         try { _isAdmin = await Api.GetFromJsonAsync<bool>("api/v1/me/is-administrator"); }

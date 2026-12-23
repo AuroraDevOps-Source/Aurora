@@ -24,9 +24,10 @@ public sealed class OptimizationService(IOptions<PtvSettings> settings)
         // uploaded JSON for report enrichment and send only the canonical request to PTV.
         requestJson = CustomerPlanningRequest.GroupLocations(MultiDayPlanning.ApplyRest(RoutingInput.Prepare(PlanOrderDecisions.Prepare(requestJson))));
         if (previousResult is not null) requestJson = QuickUpdate.Prepare(requestJson, previousResult);
+        requestJson = await RoadAccess.CheckAsync(requestJson, _settings, cancellationToken);
         var ptvRequestJson = ManifestReportExtractor.RemoveReportingSidecar(requestJson);
 
-        if(PlanningEligibility.AllBlocked(requestJson))return Describe(fileName,requestJson,DockHoursResult.EmptyRun(),["No orders meet the appointment and dock-hour requirements. No optimization was submitted."]);
+        if(PlanningEligibility.AllBlocked(requestJson))return Describe(fileName,requestJson,DockHoursResult.EmptyRun(),["No orders passed the routing checks. See Left off for details. No optimization was submitted."]);
 
         var log = new List<string>();
         if (previousResult is not null)
@@ -123,6 +124,9 @@ public sealed class OptimizationService(IOptions<PtvSettings> settings)
             requestFacts = RunSummary.DescribeRequest(requestJson, "PTV");
             stopAudit = RunSummary.ReconcileStops(run.Response.Body, requestJson);
             detailWarning = detail.Unavailable;
+            var roadCount = droppedDtos.Count(o => o.Reason.StartsWith("Restricted road access (", StringComparison.Ordinal));
+            if (roadCount > 0)
+                detailWarning = $"PTV reported restricted road access for {roadCount} {(roadCount == 1 ? "order" : "orders")}. See Left off for the affected stops and reasons. " + detailWarning;
         }
         catch (Exception ex)
         {

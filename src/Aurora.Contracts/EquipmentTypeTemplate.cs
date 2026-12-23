@@ -11,6 +11,10 @@ public sealed class EquipmentTypeTemplate
     public string Description {get;set;}="";
     public string? RoutingProfile {get;set;}
     public decimal? PerMile {get;set;}
+    public int? GvwrLb {get;set;}
+    public static decimal? Cube(decimal? lengthIn, decimal? widthIn, decimal? heightIn) =>
+        lengthIn is >0 and <=120000 && widthIn is >0 and <=120000 && heightIn is >0 and <=120000
+            ? decimal.Floor(lengthIn.Value * widthIn.Value * heightIn.Value / 1728m) : null;
     public decimal? InteriorLength {get;set;}
     public decimal? InteriorWidth {get;set;}
     public decimal? InteriorHeight {get;set;}
@@ -55,6 +59,7 @@ public sealed class EquipmentTypeTemplate
         if(string.IsNullOrWhiteSpace(Code)||Code.Length>80||string.IsNullOrWhiteSpace(Description)||Description.Length>200)throw new FormatException("Enter a type code (up to 80 characters) and description (up to 200 characters).");
         EquipmentRoutingProfiles.Validate(Profile());
         if(new[]{PerMile,InteriorLength,InteriorWidth,InteriorHeight,Cubes,ExteriorLength,ExteriorWidth,ExteriorHeight,LengthWithPower,EmptyWeight,Payload}.Any(n=>n is <0 or >99999999))throw new FormatException("Equipment dimensions, capacities and costs must be nonnegative and within supported limits.");
+        if(GvwrLb is <=0 or >2000000)throw new FormatException("Enter a positive GVWR in pounds up to 2,000,000.");
         if(Axles is <1||Cubes is {} cube&&cube!=decimal.Truncate(cube))throw new FormatException("Axles must be positive and cubic capacity must be a whole number.");
         if(new[]{VehicleClass,FreightType,LoadingAccess}.Any(v=>v is null||v.Length>200))throw new FormatException("Equipment details must be at most 200 characters.");
     }

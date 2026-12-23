@@ -35,6 +35,9 @@ Check(AppLog.Describe("/api/v1/aurora/firebird/manifests/{id}/dispatch","POST",2
 Check(AppLog.Describe("/api/v1/aurora/firebird/manifests/{id}/assignment","PUT",200)=="Assigned manifest","plain assignment activity");
 var builder=WebApplication.CreateBuilder();builder.Services.AddAuthorization();builder.Services.AddScoped<FirebirdRoutingSource>();builder.Services.AddScoped<OrderWorkspace>();builder.Services.AddScoped<PlanningSessions>();builder.Services.AddScoped<MasterAddressLookup>();builder.Services.AddScoped<TmsStore>();builder.Services.AddScoped<NpgsqlConnectionFactory>();builder.Services.AddScoped<ITenantContext,TestTenant>();builder.Services.AddScoped<NovaUserConnections>();
 builder.Services.AddScoped<OrderImportHistoryStore>();
+builder.Services.AddScoped<IPlanningDataSource>(sp => sp.GetRequiredService<FirebirdRoutingSource>());
+builder.Services.AddScoped<DockHoursStore>();
+builder.Services.AddScoped<CustomerStore>();
 await using var app=builder.Build();app.MapOrderWorkspaceEndpoints();
 var policies=app.Services.GetRequiredService<IAuthorizationPolicyProvider>();var authorization=app.Services.GetRequiredService<IAuthorizationService>();
 var endpoints=((IEndpointRouteBuilder)app).DataSources.SelectMany(s=>s.Endpoints).OfType<RouteEndpoint>().Where(e=>e.RoutePattern.RawText!.EndsWith("/dispatch")||e.RoutePattern.RawText!.EndsWith("/assignment")||e.RoutePattern.RawText!.EndsWith("/status")||e.RoutePattern.RawText!.EndsWith("/notes")).ToArray();

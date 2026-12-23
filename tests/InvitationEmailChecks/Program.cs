@@ -40,6 +40,12 @@ using (var message=JsonDocument.Parse(handler.Body!))
     var text=message.RootElement.GetProperty("text").GetString()!;
     Check(pendingInvite.Sent && text.Contains("Password: AuroraTemp123") && text.Contains("/login#invite=test%2B%2F%3D"),"first-login email contains the temporary password and encoded invitation link");
 }
+await Sender(settings).Send(id,"Alice","alice@example.invalid",default);
+using(var message=JsonDocument.Parse(handler.Body!))
+{
+    var text=message.RootElement.GetProperty("text").GetString()!;
+    Check(text.Contains("existing Aurora password") && text.Contains("https://client.example/login") && !text.Contains("changePassword"),"existing shared login invitation keeps its password and uses normal sign-in");
+}
 foreach (var origin in new[] { "https://client.example", "https://localhost:7259", "http://localhost:7259" })
     Check((await Sender(new(settings) { ["Resend:PublicOrigin"] = origin }).Send(id, "Alice", "alice@example.invalid", default)).Sent, "valid configured origin " + origin);
 foreach (var origin in new[] { "", "https://client.example/path", "http://client.example", "javascript:alert(1)", "https://user:pass@client.example", "https://client.example/?next=evil" })

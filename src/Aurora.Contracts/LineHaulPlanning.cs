@@ -27,6 +27,7 @@ public static class LineHaulPlanning
         root["reporting"]!["lineHaulTo"]=destination.Code;
         root["reporting"]!["transferKind"]=PlanningBatch.TransferTo(destination);
         root["reporting"]!["lineHaulEndLocation"]="NODE-"+destination.Code.ToUpperInvariant();
+        ApplyTransferDwell(root);
         return root.ToJsonString();
     }
 
@@ -65,7 +66,25 @@ public static class LineHaulPlanning
             delivery["delivery"]!.AsObject().Remove("timeSlotIds");
         }
         foreach (var truck in RoutingInput.Items(root["vehicles"])) truck["start"]!["locationId"] = depot;
+        ApplyTransferDwell(root);
         return SetFleetDestination(root.ToJsonString());
+    }
+
+    private static void ApplyTransferDwell(JsonObject root)
+    {
+        var end=RoutingInput.Text(root["reporting"]!["lineHaulEndLocation"]);
+        var location=RoutingInput.Items(root["locations"]).Single(l=>RoutingInput.Text(l["id"])==end);
+        foreach(var order in RoutingInput.Orders(root))
+        {
+            var report=RoutingInput.ReportOrder(root,RoutingInput.Text(order["id"])!);
+            if(report?["dwellInput"] is not JsonNode data)continue;
+            var input=System.Text.Json.JsonSerializer.Deserialize<DwellInput>(data)!;
+            var transfer=new DwellInput {Kind="Terminal",Shipment=input.Shipment,
+                Service=input.Kind=="Terminal"?input.Service:"",Pieces=input.Pieces,Cubes=input.Cubes};
+            report["destinationKey"]=end;
+            report["keepTogether"]=false;
+            StopDwell.Apply(location,RoutingInput.CustomerTask(order)!,report,transfer);
+        }
     }
 
     public static void ValidateResult(string json, IEnumerable<RouteSummaryDto> routes)

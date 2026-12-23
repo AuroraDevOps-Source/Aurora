@@ -12,7 +12,7 @@ public static class RoadRoutingEndpoint
     {
         if (request.Points is null || request.Points.Count is < 2 or > 500 ||
             request.Points.Any(p => p is null || !double.IsFinite(p.Latitude) || !double.IsFinite(p.Longitude) || Math.Abs(p.Latitude) > 90 || Math.Abs(p.Longitude) > 180) ||
-            string.IsNullOrWhiteSpace(request.Profile) || request.Profile.Length > 100)
+            string.IsNullOrWhiteSpace(request.Profile) || request.Profile.Length > 100 || request.GvwrLb is <=0 or >2000000)
             return Results.BadRequest(new ApiErrorDto("Provide valid stops and a routing profile."));
         if (string.IsNullOrWhiteSpace(settings.Value.ApiKey))
             return Results.Json(new ApiErrorDto("PTV road routing is not configured."), statusCode: 503);
@@ -31,15 +31,19 @@ public static class RoadRoutingEndpoint
                 var query = string.Join("&", request.Points.Skip(start).Take(20).Select(p =>
                     "waypoints=" + Uri.EscapeDataString(p.Latitude.ToString(CultureInfo.InvariantCulture) + "," + p.Longitude.ToString(CultureInfo.InvariantCulture) + ";includeLastMeters")));
                 using var response = await http.GetAsync("https://api.myptv.com/routing/v1/routes?" + query +
-                    "&results=POLYLINE,MANEUVER_EVENTS,VIOLATION_EVENTS_POLYLINE&options[polylineFormat]=GEO_JSON&options[language]=en&options[trafficMode]=AVERAGE&profile=" + Uri.EscapeDataString(request.Profile), ct);
+                    "&results=POLYLINE,MANEUVER_EVENTS,VIOLATION_EVENTS_POLYLINE,WAYPOINT_EVENTS&options[polylineFormat]=GEO_JSON&options[language]=en&options[trafficMode]=AVERAGE&profile=" + Uri.EscapeDataString(request.Profile) + RoadRouteRequestDto.WeightQuery(request.GvwrLb), ct);
                 if (!response.IsSuccessStatusCode)
                     return Results.Json(new ApiErrorDto("PTV could not load road directions. Check Routing API access and the vehicle profile, then retry."), statusCode: 502);
                 using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
                 hasViolations |= body.RootElement.TryGetProperty("violated", out var violated) && violated.GetBoolean();
                 points.AddRange(ReadPolyline(body.RootElement.GetProperty("polyline")));
+                int? legStart = null;
+                var chunkSize = Math.Min(20, request.Points.Count - start);
                 if (body.RootElement.TryGetProperty("events", out var events))
                     foreach (var item in events.EnumerateArray())
                     {
+                        if (item.TryGetProperty("waypoint", out var waypoint) && waypoint.TryGetProperty("index", out var index))
+                            legStart = index.TryGetInt32(out var i) && i >= 0 && i < chunkSize - 1 ? start + i : null;
                         if (item.TryGetProperty("maneuver", out var maneuver))
                             directions.Add(new RoadDirectionDto(maneuver.GetProperty("description").GetString() ?? "Continue",
                                 item.GetProperty("latitude").GetDouble(), item.GetProperty("longitude").GetDouble()));
@@ -50,8 +54,9 @@ public static class RoadRoutingEndpoint
                             if (violation.TryGetProperty("accessType", out var access) && access.GetString() == "EXIT") continue;
                             var restriction = new RoadRestrictionDto(RestrictionDescription(violation),
                                 item.GetProperty("latitude").GetDouble(), item.GetProperty("longitude").GetDouble(),
-                                violation.TryGetProperty("polyline", out var segment) ? ReadPolyline(segment) : []);
-                            if (!restrictions.Any(r => r.Description == restriction.Description && r.Latitude == restriction.Latitude && r.Longitude == restriction.Longitude))
+                                violation.TryGetProperty("polyline", out var segment) ? ReadPolyline(segment) : [])
+                                { FromWaypointIndex = legStart };
+                            if (!restrictions.Any(r => r.FromWaypointIndex == legStart && r.Description == restriction.Description && r.Latitude == restriction.Latitude && r.Longitude == restriction.Longitude))
                                 restrictions.Add(restriction);
                         }
                     }
@@ -76,18 +81,49 @@ public static class RoadRoutingEndpoint
             .Select(pair => new RoadPointDto(pair[1].GetDouble(), pair[0].GetDouble())).ToList();
     }
 
-    private static string RestrictionDescription(JsonElement violation) => violation.GetProperty("type").GetString() switch
+    private static string Readable(string? value) => value?.Replace('_', ' ').ToLowerInvariant() ?? "";
+
+    private static string VehicleProperty(JsonElement item)
     {
-        "PROHIBITED" => "Road access prohibited for this vehicle",
+        if (!item.TryGetProperty("property", out var property)) return "";
+        var key = property.GetString();
+        var name = Readable(key);
+        if (item.TryGetProperty("limit", out var limit) && limit.ValueKind == JsonValueKind.Number)
+        {
+            var unit = key switch
+            {
+                "WEIGHT" or "AXLE_WEIGHT" or "TOTAL_PERMITTED_WEIGHT" => " kg",
+                "HEIGHT" or "WIDTH" or "LENGTH" or "KPRA_LENGTH" => " cm",
+                "NUMBER_OF_AXLES" => "",
+                _ => null
+            };
+            if (unit is not null) return $"{name} exceeds {limit}{unit}";
+        }
+        return item.TryGetProperty("value", out var detail) && detail.ValueKind == JsonValueKind.String
+            ? $"{name} ({detail.GetString()})" : name;
+    }
+
+    private static string Details(JsonElement violation, string key, Func<JsonElement,string> label)
+    {
+        if (!violation.TryGetProperty(key, out var items) || items.ValueKind != JsonValueKind.Array) return "";
+        var text = string.Join(", ", items.EnumerateArray().Select(label).Where(s => !string.IsNullOrWhiteSpace(s)));
+        return text.Length == 0 ? "" : " — " + text;
+    }
+
+    private static string RestrictionDescription(JsonElement violation) =>
+        (violation.TryGetProperty("temporary", out var temporary) && temporary.ValueKind == JsonValueKind.True ? "Temporary · " : "") +
+        (violation.GetProperty("type").GetString() switch
+    {
+        "PROHIBITED" => "Motor vehicle access prohibited here. PTV gave no more specific rule. Check the stop pin and delivery entrance.",
         "DELIVERY_ONLY" => "Road restricted to delivery vehicles",
         "URBAN" => "Urban road access restricted",
         "RESIDENTS_ONLY" => "Road restricted to residents",
         "RESTRICTED_ACCESS" => "Restricted access, such as a gate or bollard",
-        "VEHICLE_PROPERTY" => "Vehicle restriction" + (violation.TryGetProperty("violatedVehicleProperties", out var properties)
-            ? ": " + string.Join(", ", properties.EnumerateArray().Select(p => p.GetProperty("property").GetString()?.Replace('_', ' ').ToLowerInvariant())) : " for this routing profile"),
+        "VEHICLE_PROPERTY" => "Vehicle restriction" + Details(violation, "violatedVehicleProperties", VehicleProperty),
         "COMBINED_TRANSPORT" => "Ferry or rail connection prohibited for this vehicle",
-        "SCHEDULE" => "Route schedule restriction",
+        "SCHEDULE" => "Route schedule restriction" + Details(violation, "scheduleViolationTypes", v => Readable(v.GetString())),
         "BLOCKED_ROAD_BY_INTERSECTION" => "Road blocked by the routing settings",
         _ => "Road restriction reported by PTV"
-    };
+    }) + (violation.TryGetProperty("timeDomain", out var period) && period.ValueKind == JsonValueKind.String
+        ? " · Applies at certain times. Verify the access hours." : "");
 }

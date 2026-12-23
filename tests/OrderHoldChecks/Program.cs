@@ -70,6 +70,27 @@ var released=await workspace.CreateDraft(new(order.SourceId,[order.Id],day),"hol
 Check(OrderWorkspace.OrderIds(released.RequestJson).Contains(order.Id),"clearing a late Hold permits a fresh plan");
 await workspace.CancelDraft(released.Id,"hold-check",default);
 
+// A hold on previously manifested freight must not prevent planning other orders.
+manual=(await store.Manifests(default)).Single(m=>m.Id==manual.Id);
+manual.ManifestDate=day;manual.Vehicle="HLD-TRUCK";manual.Details.OriginTerminal=terminal.Code;
+await store.SaveManifest(manual,false,default);
+manual=(await store.Manifests(default)).Single(m=>m.Id==manual.Id);
+await store.ChangeOrders(manual.Id,new([new(order.SourceId,order.Id)],manual.Revision),false,false,default);
+var unrelated=new TmsOrder{Id="UNRELATED",Customer="Other consignee",TerminalId=terminal.Id,UseConsigneeAddress=true,Latitude=40.2,Longitude=-80.2,Weight=100,Cube=10,Pieces=1};
+await store.SaveOrder(unrelated,true,default);
+order=await Read();order.Hold=true;await store.SaveOrder(order,false,default);
+var independent=await workspace.CreateDraft(new(order.SourceId,[unrelated.Id],day),"hold-check",default);
+Check(OrderWorkspace.OrderIds(independent.RequestJson).SequenceEqual([unrelated.Id]) && ManifestReplanning.Included(independent.RequestJson).Length==0,"a held existing manifest does not block an unrelated new plan");
+Check((await Read()).ManifestId==manual.Id && (await store.Manifests(default)).Single(m=>m.Id==manual.Id).Vehicle=="HLD-TRUCK","skipping a held manifest preserves its membership and truck");
+await workspace.CancelDraft(independent.Id,"hold-check",default);
+var physical=RoutingInput.Parse(independent.RequestJson);physical["reporting"]!.AsObject().Remove("fleetMode");
+physical["vehicles"]=new JsonArray(new JsonObject{["id"]="HLD-TRUCK",["start"]=new JsonObject{["earliestStartTime"]="2040-06-01T06:00:00-04:00"},["end"]=new JsonObject{["latestEndTime"]="2040-06-01T18:00:00-04:00"}},new JsonObject{["id"]="FREE"});
+Check(!RoutingInput.Items(RoutingInput.Parse(await source.ExcludeBookedTrucks(physical.ToJsonString(),day,default))["vehicles"]).Any(v=>RoutingInput.Text(v["id"])=="HLD-TRUCK"),"the skipped held manifest still reserves its physical truck");
+order=await Read();order.Hold=false;await store.SaveOrder(order,false,default);
+var combined=await workspace.CreateDraft(new(order.SourceId,[unrelated.Id],day),"hold-check",default);
+Check(OrderWorkspace.OrderIds(combined.RequestJson).ToHashSet().SetEquals([unrelated.Id,order.Id]) && ManifestReplanning.Included(combined.RequestJson).Single().LocalId==manual.Id,"clearing Hold restores automatic inclusion of the existing manifest");
+await workspace.CancelDraft(combined.Id,"hold-check",default);
+
 FirebirdRoutingSource Native(ITenantContext who,string key)=>new(new NpgsqlConnectionFactory(dataSource,who),who,Options.Create(new FirebirdRoutingOptions{Enabled=true,TenantId=who.TenantId,SourceKey=key,ConnectionString="unused: PostgreSQL-only hold checks"}));
 string NativeRequest(string kind,string sourceKey="hold-nova")
 {

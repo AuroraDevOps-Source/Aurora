@@ -40,6 +40,14 @@ public sealed partial class FirebirdRoutingSource
         var drivers=await Drivers(db,tx,ct);
         var trucks=(await db.QueryAsync<DriverTruck>(new CommandDefinition("SELECT e.EH_ID AS Id,TRIM(e.EH_UNIT_ID) AS Number,COALESCE(TRIM(e.EH_DOMICILE),'') AS Terminal FROM EQUIP_HEADER e JOIN CT_TYPE t ON t.CTT_ID=e.EH_UNIT_TYPE WHERE e.EH_DELETE_DATE IS NULL AND t.CTT_CODE='TRK' ORDER BY e.EH_UNIT_ID",transaction:tx,cancellationToken:ct))).ToArray();
         var terminals=(await db.QueryAsync<string>(new CommandDefinition("SELECT TRIM(LM_ID) FROM LOCMAST ORDER BY LM_ID",transaction:tx,cancellationToken:ct))).ToArray();
+        var today=TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,TimeZoneInfo.FindSystemTimeZoneById(Options.TimeZoneId)).Date;
+        var credentials=await Credentials(db,tx,today,today,ct);
+        foreach(var driver in drivers)
+        {
+            driver.Qualifications=credentials[driver.Id].Distinct().ToArray();
+            var classes=driver.Qualifications.Where(x=>x is "A" or "B" or "C").ToArray();
+            driver.LicenseClass=classes.Length==1?classes[0]:null;
+        }
         return new(drivers,trucks,terminals);
     }
     public async Task<NovaDriver> SaveDriver(long id,NovaDriver input,CancellationToken ct,bool rollbackOnly=false)

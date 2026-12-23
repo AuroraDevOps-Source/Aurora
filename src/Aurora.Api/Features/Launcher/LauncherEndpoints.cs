@@ -8,7 +8,7 @@ namespace Aurora.Api.Features.Launcher;
 public static class LauncherEndpoints
 {
     /// <summary>
-    /// Enabled company tabs and their public URLs, identical for every company member.
+    /// Applications currently enabled for this membership and their public URLs.
     /// </summary>
     private const string Sql =
         """

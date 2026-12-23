@@ -167,6 +167,7 @@ public sealed class OrderWorkspace(NpgsqlConnectionFactory factory, ITenantConte
         var planningDate=input.ShipDate??firebird.PlanningToday;
         var replan=await firebird.IncludeOpenManifests(selectedJson.ToJsonString(),active,receiving,planningDate,ct);
         selectedJson=RoutingInput.Parse(replan.Request);
+        await WorkflowDwell.Apply(db,tx,tenant.TenantId,input.SourceId,selectedJson,ct);
         if(replan.Manifests.Length>0)
         {
             var reserved=await db.ExecuteScalarAsync<int>(new CommandDefinition("""

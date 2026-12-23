@@ -18,6 +18,15 @@ public sealed partial class FirebirdRoutingSource
         var result = await DispatchDocument(db, tx, id, false, ct);
         var header = await DispatchHeader(db, tx, id, false, ct);
         await tx.RollbackAsync(ct);
+        // Load preferences for the editor only, outside native write and sync transactions.
+        if (result.CanEdit && result.Trucks.Length > 0)
+        {
+            var keys = result.Trucks.Select(t => EquipmentProfileKey(t.Id)).ToArray();
+            await using var pg = await factory.OpenConnectionAsync(ct);
+            var settings = await EquipmentProfiles(pg, keys, ct);
+            var defaults = settings.ToDictionary(row => row.Code, row => JsonSerializer.Deserialize<EquipmentRoutingProfile>(row.Json)?.DefaultDriverId);
+            result = result with { Trucks = result.Trucks.Select(t => t with { DefaultDriverId = defaults.GetValueOrDefault(EquipmentProfileKey(t.Id)) }).ToArray() };
+        }
         var parts = header.Reference.Split(':');
         if (parts.Length == 4 && parts[0] == "aurora" && parts[1] == tenant.TenantId.ToString("N") && Guid.TryParseExact(parts[2], "N", out var draft))
         {
@@ -176,6 +185,10 @@ public sealed partial class FirebirdRoutingSource
             for(var day=first;day<=last;day=day.AddDays(1))reservedTrucks.UnionWith(await BookedTrucks(db,tx,[id],day,ct));
         }
         var profiles=await Drivers(db,tx,ct);
+        var requirements=h.Origin==h.Destination
+            ? await DeliveryRequirements(db,tx,members.Where(m=>m.StopKind=="D").Select(m=>m.Stop).ToArray(),ct) : [];
+        var tripStart=h.Date??TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,TimeZoneInfo.FindSystemTimeZoneById(Options.TimeZoneId)).Date;
+        var credentials=requirements.Length==0?null:await Credentials(db,tx,tripStart,ManifestNotes.TripUntil(h.Notes)?.ToDateTime(TimeOnly.MinValue)??tripStart,ct);
         var reservedDrivers=h.Date is {} driverDate?await BookedDrivers(db,tx,[id],DateOnly.FromDateTime(driverDate),ManifestNotes.TripUntil(h.Notes)??DateOnly.FromDateTime(driverDate),ct):new HashSet<long>();
         var issues = new List<string>();
         if(consolidation is {Held:true})issues.Add("Release this consolidation manifest before assigning or dispatching it.");
@@ -214,12 +227,16 @@ public sealed partial class FirebirdRoutingSource
             if(e.Kind=="TRK" && requiredType is not null)
                 unavailable??=actualTypes.TryGetValue($"NOVA-{e.Id}",out var actual)?TypeFleetPlanning.Incompatible(requiredType,actual):"Set this unit's equipment type in Fleet Management.";
             var name=e.Name;
+            long? assignedTruck = null;
             if(e.Kind=="DRV")
             {
+                if(credentials is not null && requirements.Except(credentials[e.Id]).ToArray() is {Length:>0} missing)
+                    unavailable??="Missing verified delivery qualifications: "+string.Join(", ",missing);
                 var profile=profiles.SingleOrDefault(d=>d.Id==e.Id);
                 if(profile is not null)
                 {
-                    name=$"{e.Name} — {profile.Name}";
+                    name=$"{e.Name} - {profile.Name}";
+                    assignedTruck = profile.TruckId;
                     var end=(ManifestNotes.TripUntil(h.Notes)?.ToDateTime(TimeOnly.MinValue))??h.Date;
                     if(profile.TerminationDate?.Date<=end?.Date || profile.HireDate?.Date>h.Date?.Date)unavailable??="Driver is not employed for the full trip.";
                     if(profile.LicenseExpiry?.Date<end?.Date)unavailable??="License expires before this trip is complete.";
@@ -227,14 +244,14 @@ public sealed partial class FirebirdRoutingSource
                 if(reservedDrivers.Contains(e.Id))unavailable??="Reserved by another manifest during this trip.";
                 if(h.PlannedDriver is >0 && h.PlannedDriver!=e.Id)unavailable??="Use the driver from the accepted optimization plan.";
             }
-            return new(e.Id, name, e.Terminal, unavailable);
+            return new(e.Id, name, e.Terminal, unavailable) { AssignedTruckId = assignedTruck };
         }
         var revision = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { h, members, links, dispatchTime, started, execution }))));
         return new(id, revision, code switch { "DPCH"=>"Dispatched", "ENR"=>"In transit", "CPLT"=>"Closed", _=>h.Status }, h.Date, h.Terminal, h.Driver, h.Truck,
             planned?.Id, planned?.Name, canEdit, code == "DPCH" && h.Cancelled is null, dispatchTime,
             equipment.Where(e => e.Kind == "DRV").Select(Option).ToArray(), equipment.Where(e => e.Kind == "TRK").Select(Option).ToArray(), issues.ToArray())
         {
-            PlannedDriverId=h.PlannedDriver,
+            PlannedDriverId=h.PlannedDriver is > 0 ? h.PlannedDriver : null,
             RequiredEquipmentType=requiredType,
             Consolidation=consolidationLoad,
             StatusCode=code, TimeZone=Options.TimeZoneId,

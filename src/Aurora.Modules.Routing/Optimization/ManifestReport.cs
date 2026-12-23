@@ -57,6 +57,7 @@ public static class ManifestReportExtractor
             return requestJson;
         OrderHot.ApplySolverPriority(root);
         PlanningEligibility.RemoveBlocked(root);
+        RoadAccess.ApplyVehicleRestrictions(root);
         root.Remove("reporting");
         return root.ToJsonString();
     }

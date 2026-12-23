@@ -1064,3 +1064,13 @@ Validation: API/client Release publishes passed from an isolated source snapshot
 No operational orders/manifests were created or edited for verification. Authenticated live browser acceptance, Nova writes and paid PTV runs were not performed; the previously unsuccessful deployment bootstrap credential was not retried or changed.
 
 Evidence and isolated source: outputs/release-20261209-optimization-requirements-1 (source-hashes.json, source-changes.json, publish/check logs, deploy.log, check-mounts.log, resume.log, deployment-evidence.json and postpublish.log). Archive SHA256: 7bd04c71d5c099d6988d51356c0cde49de4235e449a9244b1fb087b550f2f8c7. API image: sha256:dc6f8c7906b147911b4f7551e5a008586a487b6305abf08be2268c20d7b14fee. Web image: sha256:e0c915c4067f9f8c477f22847b5d2cde2e6f634bfff9fce6c5cc176f72fc19e7.
+
+## 2026-12-10 - Requested baseline republish, release 20261210-republish-1
+
+Republished the existing API and web before starting the shared tenant/user directory work, as requested. The isolated source hashes matched 20261209-optimization-requirements-1. This release contains no shared-directory changes and no database migrations.
+
+API and client Release publishes passed. Deployment verified public liveness/readiness, the release marker and all 13 expected API/public artifact hashes. API/web runtime environment, persistent mounts, host mappings and database/FreightOps container identities were preserved. No recent active document conversion was present before restart. Authenticated browser acceptance was not performed.
+
+Backup: /opt/aurora-auth/backups/20261210-republish-1. Local evidence and isolated source: artifacts/release-20261210-republish-1 (ignored task artifacts). Archive SHA256: 2ad403f236c69371719a4023a20caf5cef0245fe248c966180f317ea5512e651. API image: sha256:a494e2a782282f4b0d50ba9223f30b981ae7dae599b6d8fa04e4bdfa8fe3323d. Web image: sha256:9afde77ccd43a0f7ac65c9f5beb18ad6a48379c6cc0b774b83e39365065dfabf.
+
+The subsequent shared-directory implementation and its rollout requirements are documented in docs/shared-directory-api.md. Migration 0084 and the new account administration screens/endpoints have not been deployed as part of this baseline republish.

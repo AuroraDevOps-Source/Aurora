@@ -1,0 +1,1 @@
+C:/Program Files/PostgreSQL/18/bin/postgres.exe "-D" "D:/Development/Aurora/tmp/staffpg_25044" "-p" "56183" "-h" "127.0.0.1"

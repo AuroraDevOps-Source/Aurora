@@ -1,0 +1,42 @@
+D:\Development\Aurora\src\Aurora.Modules.Sync\Aurora.Modules.Sync.csproj : warning NU1902: Package 'Microsoft.AspNetCore.Identity.EntityFrameworkCore' 10.0.0 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-47j5-f64q-w7xc
+D:\Development\Aurora\src\Aurora.Modules.Sync\Aurora.Modules.Sync.csproj : warning NU1903: Package 'Microsoft.Bcl.Cryptography' 10.0.2 has a known high severity vulnerability, https://github.com/advisories/GHSA-jhxf-6qff-p2jg
+D:\Development\Aurora\src\Aurora.Modules.Sync\Aurora.Modules.Sync.csproj : warning NU1902: Package 'Microsoft.Extensions.Identity.Core' 10.0.0 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-47j5-f64q-w7xc
+D:\Development\Aurora\src\Aurora.Modules.Sync\Aurora.Modules.Sync.csproj : warning NU1903: Package 'Microsoft.Extensions.Identity.Core' 10.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-fq9x-gv3c-8fxr
+D:\Development\Aurora\src\Aurora.Modules.Routing\Aurora.Modules.Routing.csproj : warning NU1902: Package 'Microsoft.AspNetCore.Identity.EntityFrameworkCore' 10.0.0 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-47j5-f64q-w7xc
+D:\Development\Aurora\src\Aurora.Modules.Routing\Aurora.Modules.Routing.csproj : warning NU1903: Package 'Microsoft.Bcl.Cryptography' 10.0.2 has a known high severity vulnerability, https://github.com/advisories/GHSA-jhxf-6qff-p2jg
+D:\Development\Aurora\src\Aurora.Modules.Routing\Aurora.Modules.Routing.csproj : warning NU1902: Package 'Microsoft.Extensions.Identity.Core' 10.0.0 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-47j5-f64q-w7xc
+D:\Development\Aurora\src\Aurora.Modules.Routing\Aurora.Modules.Routing.csproj : warning NU1903: Package 'Microsoft.Extensions.Identity.Core' 10.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-fq9x-gv3c-8fxr
+D:\Development\Aurora\src\Aurora.Integrations.Nova\Aurora.Integrations.Nova.csproj : warning NU1902: Package 'Microsoft.AspNetCore.Identity.EntityFrameworkCore' 10.0.0 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-47j5-f64q-w7xc
+D:\Development\Aurora\src\Aurora.Integrations.Nova\Aurora.Integrations.Nova.csproj : warning NU1903: Package 'Microsoft.Bcl.Cryptography' 10.0.2 has a known high severity vulnerability, https://github.com/advisories/GHSA-jhxf-6qff-p2jg
+D:\Development\Aurora\src\Aurora.Integrations.Nova\Aurora.Integrations.Nova.csproj : warning NU1902: Package 'Microsoft.Extensions.Identity.Core' 10.0.0 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-47j5-f64q-w7xc
+D:\Development\Aurora\src\Aurora.Integrations.Nova\Aurora.Integrations.Nova.csproj : warning NU1903: Package 'Microsoft.Extensions.Identity.Core' 10.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-fq9x-gv3c-8fxr
+D:\Development\Aurora\src\Aurora.Infrastructure\Aurora.Infrastructure.csproj : warning NU1902: Package 'Microsoft.AspNetCore.Identity.EntityFrameworkCore' 10.0.0 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-47j5-f64q-w7xc
+D:\Development\Aurora\src\Aurora.Infrastructure\Aurora.Infrastructure.csproj : warning NU1903: Package 'Microsoft.Bcl.Cryptography' 10.0.2 has a known high severity vulnerability, https://github.com/advisories/GHSA-jhxf-6qff-p2jg
+  Aurora.Contracts -> D:\Development\Aurora\src\Aurora.Contracts\bin\Debug\net10.0\Aurora.Contracts.dll
+  Aurora.Infrastructure -> D:\Development\Aurora\src\Aurora.Infrastructure\bin\Debug\net10.0\Aurora.Infrastructure.dll
+  Aurora.Modules.Sync -> D:\Development\Aurora\src\Aurora.Modules.Sync\bin\Debug\net10.0\Aurora.Modules.Sync.dll
+  Aurora.Integrations.FreightOps -> D:\Development\Aurora\src\Aurora.Integrations.FreightOps\bin\Debug\net10.0\Aurora.Integrations.FreightOps.dll
+  Aurora.Modules.Routing -> D:\Development\Aurora\src\Aurora.Modules.Routing\bin\Debug\net10.0\Aurora.Modules.Routing.dll
+  Aurora.Integrations.Nova -> D:\Development\Aurora\src\Aurora.Integrations.Nova\bin\Debug\net10.0\Aurora.Integrations.Nova.dll
+  Aurora.Api -> D:\Development\Aurora\src\Aurora.Api\bin\Debug\net10.0\Aurora.Api.dll
+
+Build succeeded.
+
+D:\Development\Aurora\src\Aurora.Modules.Sync\Aurora.Modules.Sync.csproj : warning NU1902: Package 'Microsoft.AspNetCore.Identity.EntityFrameworkCore' 10.0.0 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-47j5-f64q-w7xc
+D:\Development\Aurora\src\Aurora.Modules.Sync\Aurora.Modules.Sync.csproj : warning NU1903: Package 'Microsoft.Bcl.Cryptography' 10.0.2 has a known high severity vulnerability, https://github.com/advisories/GHSA-jhxf-6qff-p2jg
+D:\Development\Aurora\src\Aurora.Modules.Sync\Aurora.Modules.Sync.csproj : warning NU1902: Package 'Microsoft.Extensions.Identity.Core' 10.0.0 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-47j5-f64q-w7xc
+D:\Development\Aurora\src\Aurora.Modules.Sync\Aurora.Modules.Sync.csproj : warning NU1903: Package 'Microsoft.Extensions.Identity.Core' 10.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-fq9x-gv3c-8fxr
+D:\Development\Aurora\src\Aurora.Modules.Routing\Aurora.Modules.Routing.csproj : warning NU1902: Package 'Microsoft.AspNetCore.Identity.EntityFrameworkCore' 10.0.0 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-47j5-f64q-w7xc
+D:\Development\Aurora\src\Aurora.Modules.Routing\Aurora.Modules.Routing.csproj : warning NU1903: Package 'Microsoft.Bcl.Cryptography' 10.0.2 has a known high severity vulnerability, https://github.com/advisories/GHSA-jhxf-6qff-p2jg
+D:\Development\Aurora\src\Aurora.Modules.Routing\Aurora.Modules.Routing.csproj : warning NU1902: Package 'Microsoft.Extensions.Identity.Core' 10.0.0 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-47j5-f64q-w7xc
+D:\Development\Aurora\src\Aurora.Modules.Routing\Aurora.Modules.Routing.csproj : warning NU1903: Package 'Microsoft.Extensions.Identity.Core' 10.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-fq9x-gv3c-8fxr
+D:\Development\Aurora\src\Aurora.Integrations.Nova\Aurora.Integrations.Nova.csproj : warning NU1902: Package 'Microsoft.AspNetCore.Identity.EntityFrameworkCore' 10.0.0 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-47j5-f64q-w7xc
+D:\Development\Aurora\src\Aurora.Integrations.Nova\Aurora.Integrations.Nova.csproj : warning NU1903: Package 'Microsoft.Bcl.Cryptography' 10.0.2 has a known high severity vulnerability, https://github.com/advisories/GHSA-jhxf-6qff-p2jg
+D:\Development\Aurora\src\Aurora.Integrations.Nova\Aurora.Integrations.Nova.csproj : warning NU1902: Package 'Microsoft.Extensions.Identity.Core' 10.0.0 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-47j5-f64q-w7xc
+D:\Development\Aurora\src\Aurora.Integrations.Nova\Aurora.Integrations.Nova.csproj : warning NU1903: Package 'Microsoft.Extensions.Identity.Core' 10.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-fq9x-gv3c-8fxr
+D:\Development\Aurora\src\Aurora.Infrastructure\Aurora.Infrastructure.csproj : warning NU1902: Package 'Microsoft.AspNetCore.Identity.EntityFrameworkCore' 10.0.0 has a known moderate severity vulnerability, https://github.com/advisories/GHSA-47j5-f64q-w7xc
+D:\Development\Aurora\src\Aurora.Infrastructure\Aurora.Infrastructure.csproj : warning NU1903: Package 'Microsoft.Bcl.Cryptography' 10.0.2 has a known high severity vulnerability, https://github.com/advisories/GHSA-jhxf-6qff-p2jg
+    14 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:04.14

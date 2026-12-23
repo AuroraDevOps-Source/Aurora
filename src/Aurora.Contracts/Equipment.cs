@@ -11,6 +11,7 @@ public sealed class EquipmentTypeDto
     public double? Weight { get; set; }
     public double? Cubes { get; set; }
     public double? Pallets { get; set; }
+    public int? GvwrLb {get;set;}
     public double? InteriorLength { get; set; }
     public double? InteriorWidth { get; set; }
     public double? InteriorHeight { get; set; }

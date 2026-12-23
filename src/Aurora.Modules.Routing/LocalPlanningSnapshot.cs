@@ -23,6 +23,14 @@ public static class LocalPlanningSnapshot
             var report=new JsonObject{["shipToName"]=pickup?order.Shipper:order.Customer,["address1"]=pickup?order.OriginAddress:order.Address,["city"]=pickup?order.OriginCity:order.City,["state"]=pickup?order.OriginState:order.State,["postalCode"]=pickup?order.OriginPostalCode:order.PostalCode,["units"]=order.Pieces,["workType"]=order.WorkType,["customerCode"]=order.CustomerCode,["localRevision"]=order.Revision,["appointmentRequired"]=order.AppointmentRequired,["sourceId"]=sourceId.ToString(),["specialInstructions"]=order.Notes,["volumeMissing"]=order.Cube<=0};
             report["address2"]=pickup?order.OriginAddress2:order.Address2; report["country"]=pickup?order.OriginCountry:order.Country;
             if(order.AppointmentFrom is {} from)report["appointment"]=new JsonObject{["blockBegin"]=from.ToString("O"),["blockEnd"]=order.AppointmentTo!.Value.ToString("O"),["confirmed"]=true};
+            if(!string.IsNullOrWhiteSpace(RoutingInput.Text(report["address1"])))
+                report["destinationKey"]=string.Join("|",order.WorkType,order.CustomerCode,report["shipToName"],report["address1"],report["address2"],report["city"],report["state"],report["postalCode"],report["country"]).ToUpperInvariant();
+            var task=RoutingInput.CustomerTask((pickup?pickups:deliveries)[^1]!.AsObject())!;
+            StopDwell.Apply(locations[^1]!.AsObject(),task,report,new DwellInput
+            {
+                Kind=order.WorkType,Pieces=order.Pieces,Cubes=order.Cube,
+                FallbackSeconds=order.ServiceSeconds
+            });
             reports[order.Id]=report;
         }
         return new JsonObject{["settings"]=new JsonObject{["duration"]=10},["locations"]=locations,["depots"]=new JsonArray(new JsonObject{["id"]="DEPOT",["locationId"]="DEPOT"}),["orders"]=new JsonObject{["deliveries"]=deliveries,["pickups"]=pickups},["vehicles"]=new JsonArray(new JsonObject{["id"]="DATE_SEED",["start"]=new JsonObject{["locationId"]="DEPOT",["earliestStartTime"]=seed.ToString("O")}}),["reporting"]=new JsonObject{["auroraTenant"]=tenantId.ToString(),["sourceId"]=sourceId.ToString(),["terminal"]=node.Code,["orders"]=reports}}.ToJsonString();

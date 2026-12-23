@@ -228,6 +228,16 @@ public sealed partial class FirebirdRoutingSource
                 if(profile is null || profile.Revision!=RoutingInput.Text(root["reporting"]?["drivers"]?[route.Vehicle]?["revision"]))throw new FormatException($"The driver for truck {route.Vehicle} changed. Start a new plan.");
                 if(route.Departure is not {} begins || route.Return is not {} ends)throw new FormatException("Driver routes need departure and return times.");
                 begins=TimeZoneInfo.ConvertTime(begins,zone);ends=TimeZoneInfo.ConvertTime(ends,zone);
+                if(!endpoints.Transfer)
+                {
+                    var required=await DeliveryRequirements(fb,tx,Ordered(route).Select(p=>Native(root,p.ProNumber).Stop).ToArray(),ct);
+                    if(required.Length>0)
+                    {
+                        var valid=await Credentials(fb,tx,begins.Date,ends.Date,ct);
+                        var missing=required.Except(valid[profile.Id]).ToArray();
+                        if(missing.Length>0)throw new FormatException($"Driver {profile.Number} needs verified qualifications: {string.Join(", ",missing)}.");
+                    }
+                }
                 if(ends<=begins)throw new FormatException("Route return must be after departure.");
                 if(DriverPlanning.Unavailable(profile,begins,ends) is {} reason)throw new FormatException($"Driver {profile.Number}: {reason}");
                 if(ends-begins<=TimeSpan.FromHours(24))

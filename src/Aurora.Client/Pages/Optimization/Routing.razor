@@ -24,7 +24,7 @@
             @if (_result is not null)
             {
                 <button class="outline-button" disabled="@(!CanEditSettings)" @onclick="OpenTruckSettings">Equipment types</button>
-                <button class="outline-button" disabled="@(!CanEditSettings)" @onclick="()=>_showAppointments=true">Appointments</button>
+                <button class="outline-button" disabled="@(!CanEditSettings)" @onclick="()=>_showAppointments=true">Appointments &amp; dwell</button>
                 <button class="outline-button" disabled="@(!CanOptimize)" @onclick="() => Optimize()">@(_busy ? "Optimizing..." : "Re-optimize")</button>
                 <button class="primary-button" @onclick="FinishWorkspace" disabled="@(_savingManifest || IsWorking || _appointmentEditing || _workspaceFinished || _planCancelled || _completedSessionId is null || MissingHotOrders.Count > 0 || UnscheduledPins.Count > 0 || UnscheduledManifestOrders.Length>0 || _result?.Summary?.Scheduled is not > 0 || AcceptedRoutes == 0)">@(_savingManifest ? "Saving..." : "Save manifests")</button>
             }
@@ -100,12 +100,12 @@
                 <button class="outline-button" disabled="@(!CanEditSettings)" @onclick="OpenTruckSettings">Equipment types</button>
                 <details class="planning-advanced"><summary>Selected orders (@_draft?.Orders)</summary>
                     <div class="manifest-table-wrap"><table class="manifest-table"><thead><tr><th>PRO / Order</th><th>Customer / destination</th></tr></thead><tbody>
-                        @foreach (var order in _draft?.Deliveries ?? []) { <tr class="@(IsHot(order.Id) ? "hot-order" : null)"><td>@order.Id @if(AppointmentIssue(order.Id) is not null){<span class="appointment-required-badge">Awaiting appointment</span>} @if(IsHot(order.Id)){<span class="hot-badge">Hot</span>}</td><td>@order.Name</td></tr> }
+                        @foreach (var order in _draft?.Deliveries ?? []) { <tr class="@(IsHot(order.Id) ? "hot-order" : null)"><td>@order.Id @if(AppointmentIssue(order.Id) is not null){<span class="appointment-required-badge">Awaiting appointment</span>} </td><td>@order.Name</td></tr> }
                     </tbody></table></div>
                 </details>
                 @if (_draft is { Trucks: 0 }) { <p role="status">Select at least one equipment type.</p> }
                 <div class="popup-actions">
-                    <button class="outline-button" disabled="@(!CanEditSettings)" @onclick="()=>_showAppointments=true">Appointments</button>
+                    <button class="outline-button" disabled="@(!CanEditSettings)" @onclick="()=>_showAppointments=true">Appointments &amp; dwell</button>
                     <button class="primary-button" disabled="@(!CanOptimize)" @onclick="OpenTruckSettings">@(_busy ? "Optimizing..." : "Optimize")</button>
                 </div>
             </fieldset>
@@ -158,7 +158,11 @@ else
                                     <strong>@RouteLabel(route.Vehicle)</strong>
                                     <span>@route.Pros.Count PROs</span><span>@route.ManifestStops stops</span><span>@((route.Kilometers * 0.621371).ToString("N0")) mi</span>
                                     <span title="Optimizer-reported load utilization for this truck, separate from its working hours">@route.LoadUtilization.ToString("P0") load</span>
-                                    <b>@Duration(route.EstimatedSeconds)</b>
+                                    <b title="Estimated route time including travel and stops">@Duration(route.EstimatedSeconds)</b>
+                                    @if(route.BudgetedSeconds is > 0)
+                                    {
+                                        <span title="Estimated route time divided by budgeted hours">@ShiftUsed(route) of shift</span>
+                                    }
                                     @if (_sourceJson is not null && PlannerOvertime.OverShiftMinutes(PlanRoot, route) is > 0 and var overtime)
                                     {
                                         <span class="shift-overtime" title="Time beyond the planned shift">@overtime min over shift</span>
@@ -174,6 +178,10 @@ else
                                         <div><span>Terminal</span><strong>@route.Terminal</strong></div>
                                         <div><span>Hours budgeted</span><strong>@Duration(route.BudgetedSeconds)</strong></div>
                                         <div><span>Estimated manifest</span><strong>@Duration(route.EstimatedSeconds)</strong></div>
+                                        <div><span>Driving time</span><strong>@Duration(route.DriveSeconds)</strong></div>
+                                        <div><span>Shift used</span><strong>@ShiftUsed(route)</strong></div>
+                                        <div><span>Load utilization</span><strong>@route.LoadUtilization.ToString("P0")</strong></div>
+                                        <div><span>Shift remaining</span><strong>@Remaining(route)</strong></div>
                                         <div><span>Departure</span><strong>@ScheduleTime(route.Departure)</strong></div>
                                         <div><span>Return</span><strong>@ScheduleTime(route.Return)</strong></div>
                                         <div><span>Distance</span><strong>@((route.Kilometers * 0.621371).ToString("N1")) miles</strong></div>
@@ -205,7 +213,7 @@ else
                                                 {
                                                     <tr @key="pro.ProNumber" class="@(IsHot(pro.ProNumber) ? "hot-order" : null)">
                                                         <td><button type="button" class="delivery-drag-handle" disabled="@(!CanEditOrders || !CanOptimize)" data-drag-order="@pro.ProNumber" data-from-truck="@route.Vehicle" title="Drag delivery to another truck" aria-label="Drag @pro.ProNumber to another truck">⠿</button><button type="button" class="table-stop map-stop-link" style="border-color:@color" title="Show stop on map" @onclick="() => FocusOrder(pro.ProNumber, route.Vehicle)">@pro.StopNumber</button></td>
-                                                        <td><button type="button" class="map-order-link pro-number" title="Edit order" @onclick="() => OpenOrderEditor(pro.ProNumber)">@pro.ProNumber</button>@if(IsHot(pro.ProNumber)){<span class="hot-badge">Hot</span>}</td>
+                                                        <td><button type="button" class="map-order-link pro-number" title="Edit order" @onclick="() => OpenOrderEditor(pro.ProNumber)">@pro.ProNumber</button></td>
                                                         <td><strong>@pro.ShipToName <small>@(pro.WorkType??"Delivery")</small></strong><small>@Address(pro.Address1, pro.City, pro.State, pro.PostalCode)</small></td>
                                                         <td class="appointment-cell"><AppointmentDisplay Appointment="pro.Appointment" /></td>
                                                         <td class="schedule-cell">@ScheduleTime(pro.Arrival)</td>
@@ -250,10 +258,10 @@ else
                                 <div><span>Scheduling conflicts</span><strong>@s.Violations</strong></div>
                             </div>
                             <div class="manifest-table-wrap"><table class="manifest-table">
-                                <thead><tr><th>Route / equipment type</th><th>Stops</th><th>Orders</th><th>Miles</th><th>Route time</th><th>Estimated cost</th></tr></thead>
+                                <thead><tr><th>Route / equipment type</th><th>Stops</th><th>Orders</th><th>Miles</th><th>Load</th><th>Route time</th><th>Shift used</th><th>Estimated cost</th></tr></thead>
                                 <tbody>@foreach (var route in _result.Routes)
                                 {
-                                    <tr><td>@RouteLabel(route.Vehicle)</td><td>@route.ManifestStops</td><td>@route.Pros.Count</td><td>@((route.Kilometers / 1.609344).ToString("N1"))</td><td>@Duration(route.EstimatedSeconds)</td><td>@route.Cost.ToString("C2")</td></tr>
+                                    <tr><td>@RouteLabel(route.Vehicle)</td><td>@route.ManifestStops</td><td>@route.Pros.Count</td><td>@((route.Kilometers / 1.609344).ToString("N1"))</td><td>@route.LoadUtilization.ToString("P0")</td><td>@Duration(route.EstimatedSeconds)</td><td>@ShiftUsed(route)</td><td>@route.Cost.ToString("C2")</td></tr>
                                 }</tbody>
                             </table></div>
                         }
@@ -278,7 +286,7 @@ else
                                         var order = row.Order;
                                         <tr @key="order.OrderId" class="@(IsHot(order.OrderId) ? "hot-order" : null)">
                                             <td><button type="button" class="table-stop map-stop-link" style="border-color:#dc2626;color:#dc2626" disabled="@(order.Latitude is null || order.Longitude is null)" title="Show left-off stop on map" @onclick="() => FocusOrder(order.OrderId)">@row.Number</button></td>
-                                            <td><button type="button" class="map-order-link pro-number" title="Edit order" @onclick="() => OpenOrderEditor(order.OrderId)">@order.OrderId</button>@if(IsHot(order.OrderId)){<span class="hot-badge">Hot · must ship</span>}</td>
+                                            <td><button type="button" class="map-order-link pro-number" title="Edit order" @onclick="() => OpenOrderEditor(order.OrderId)">@order.OrderId</button></td>
                                             <td><strong>@order.ShipToName <small>@(order.WorkType??"Delivery")</small></strong><small>@Address(order.Address1, order.City, order.State, order.PostalCode)</small></td>
                                             
                                             
@@ -319,16 +327,23 @@ else
                     {
                         @foreach (var route in _result.Routes.Where(r => _selectedVehicle is null || r.Vehicle == _selectedVehicle))
                         {
-                            @if (_roadWarnings.TryGetValue(route.Vehicle, out var restrictions))
+                            @if (_roadWarnings.TryGetValue(route.Vehicle, out var warning))
                             {
                                 <div class="road-restrictions" role="alert">
                                     <strong>@RouteLabel(route.Vehicle) · Restricted road access</strong>
-                                    <p>PTV returned this route with restrictions. Confirm access before driving.</p>
-                                    @if (restrictions.Count == 0) { <p>PTV did not provide the restriction locations.</p> }
+                                    <p>Routing profile <strong>@warning.Profile</strong>. Confirm access before driving.</p>
+                                    @if (warning.Restrictions.Count == 0) { <p>PTV did not provide the restriction locations.</p> }
                                     else { <p>Restricted sections are marked in red.</p> }
-                                    @foreach (var restriction in restrictions)
+                                    @foreach (var restriction in warning.Restrictions)
                                     {
-                                        <button class="road-restriction-link" @onclick="() => FocusRestriction(restriction)">@restriction.Description · Show on map</button>
+                                        <div class="restriction-detail">
+                                            @if (restriction.FromWaypointIndex is int i && i >= 0 && i < route.RouteStops.Count - 1)
+                                            {
+                                                <strong>@WaypointLabel(route, i) → @WaypointLabel(route, i+1)</strong>
+                                            }
+                                            <p>@restriction.Description</p>
+                                            <button class="road-restriction-link" @onclick="() => FocusRestriction(restriction)">Show on map · @restriction.Latitude.ToString("F5"), @restriction.Longitude.ToString("F5")</button>
+                                        </div>
                                     }
                                 </div>
                             }
@@ -399,7 +414,11 @@ else
     }
     @if (_showAppointments)
     {
-        <EditPopup Title="Appointments" Busy="@(IsWorking || _appointmentEditing)" OnClose="()=>_showAppointments=false">
+        <EditPopup Title="Appointments and dwell" Busy="@(IsWorking || _appointmentEditing)" OnClose="()=>_showAppointments=false">
+            @if (!_appointmentEditing)
+            {
+                <PlanDwell SourceJson="@_sourceJson" OnApply="ApplyAppointments" />
+            }
             <PlanAppointments IsOpen="true" Inline="true" SourceJson="@_sourceJson" OnApply="ApplyAppointments" OnEditingChanged="value=>_appointmentEditing=value" />
             <button class="outline-button" disabled="@_appointmentEditing" @onclick="()=>_showAppointments=false">Done</button>
         </EditPopup>
@@ -453,9 +472,9 @@ else
     private CancellationTokenSource? _roadCts;
     private readonly HashSet<string> _loadedRoads = [];
     private readonly Dictionary<string, List<RoadDirectionDto>> _roadDirections = [];
-    private readonly Dictionary<string, List<RoadRestrictionDto>> _roadWarnings = [];
+    private readonly Dictionary<string, (string Profile, List<RoadRestrictionDto> Restrictions)> _roadWarnings = [];
 
-    private void ApplyAppointments(string json) { SetInput(json, _sourceName, preserveResult: true); _setupMessage = "Appointments updated. Optimize routes to calculate the schedule."; }
+    private void ApplyAppointments(string json) { SetInput(json, _sourceName, preserveResult: true); _setupMessage = "Plan updated. Optimize routes to calculate the schedule."; }
     private string _busyLabel = "Preparing route calculation…";
     private string? _error;
     private ResultTab _tab = ResultTab.Manifest;
@@ -658,7 +677,7 @@ else
                 var profile = vehicle?["routing"]?["profile"]?.GetValue<string>();
                 if (string.IsNullOrWhiteSpace(profile)) throw new InvalidOperationException("This manifest has no vehicle routing profile.");
                 using var response = await Http.PostAsJsonAsync("api/v1/routing/road-route",
-                    new RoadRouteRequestDto(route.RouteStops.Select(s => new RoadPointDto(s.Latitude, s.Longitude)).ToList(), profile), cts.Token);
+                    new RoadRouteRequestDto(route.RouteStops.Select(s => new RoadPointDto(s.Latitude, s.Longitude)).ToList(), profile, source?["reporting"]?["vehicles"]?[route.Vehicle]?["gvwrLb"]?.GetValue<int>()), cts.Token);
                 if (!response.IsSuccessStatusCode)
                 {
                     var error = await response.Content.ReadFromJsonAsync<ApiErrorDto>(cancellationToken: cts.Token);
@@ -671,7 +690,7 @@ else
                 await JS.InvokeVoidAsync("routeMap.setRoadRoute", route.Vehicle, road.Points, road.Restrictions);
                 _loadedRoads.Add(route.Vehicle);
                 _roadDirections[route.Vehicle] = road.Directions;
-                if (road.Violated || road.Restrictions.Count > 0) _roadWarnings[route.Vehicle] = road.Restrictions;
+                if (road.Violated || road.Restrictions.Count > 0) _roadWarnings[route.Vehicle] = (profile, road.Restrictions);
                 await JS.InvokeVoidAsync("routeMap.setMode", true);
             }
         }
@@ -709,6 +728,21 @@ else
     private static string MoneyDelta(double value) => value == 0 ? "No change" : $"{(value > 0 ? "+" : "−")}{Math.Abs(value):C0}";
     private static string DistanceDelta(double value) => value == 0 ? "No change" : $"{(value > 0 ? "+" : "−")}{Math.Abs(value):N0} km";
     private static string DeltaClass(double value, bool lowerIsBetter) => value == 0 ? "neutral" : (value < 0) == lowerIsBetter ? "better" : "worse";
+    private static string WaypointLabel(RouteSummaryDto route, int index)
+    {
+        var stop = route.RouteStops[index];
+        if (stop.IsDepot) return "Depot";
+        var number = route.RouteStops.Take(index+1).Count(s => !s.IsDepot);
+        return stop.OrderIds.Count == 1 ? $"Stop {number} ({stop.OrderIds[0]})" : $"Stop {number}";
+    }
+    private static string ShiftUsed(RouteSummaryDto route) => route.BudgetedSeconds is > 0 and int budget && route.EstimatedSeconds > 0
+        ? ((double)route.EstimatedSeconds / budget).ToString("P1") : "—";
+    private static string Remaining(RouteSummaryDto route)
+    {
+        if (route.BudgetedSeconds is not int budget || budget <= 0 || route.EstimatedSeconds <= 0) return "—";
+        var left = budget - route.EstimatedSeconds;
+        return left == 0 ? "0 min" : (Math.Abs(left) < 60 ? "<1 min" : Duration(Math.Abs(left))) + (left < 0 ? " over" : "");
+    }
     private static string Duration(int seconds) => seconds <= 0 ? "—" : $"{seconds / 3600}h {seconds % 3600 / 60:D2}m";
     private static string Duration(int? seconds) => seconds is > 0 ? Duration(seconds.Value) : "Not provided";
     private static string StopTime(int? seconds) => seconds is null ? "Not provided" : $"{seconds.Value / 60d:0.##} min";

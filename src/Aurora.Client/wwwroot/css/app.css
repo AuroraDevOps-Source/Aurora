@@ -380,6 +380,8 @@ body:has(.map-popout) .tms-workspace { display:block; }
 .settings-dialog .field { margin-bottom:10px; }
 @media(max-width:600px) { .settings-connections-grid { grid-template-columns:minmax(0,1fr); } }
 .dispatch-dialog.login-tenant-dialog { width:min(440px,calc(100vw - 24px)); }
+.login-tenant-options { display:grid; grid-template-columns:minmax(0,1fr); gap:.5rem; max-height:50vh; overflow-y:auto; }
+.login-tenant-options button { height:auto; padding:.7rem 1rem; justify-content:flex-start; text-align:left; white-space:normal; overflow-wrap:anywhere; }
 
 .tms-workspace > .tms-main:only-child { grid-column: 1 / -1; }
 

@@ -16,10 +16,10 @@ else
     <div class="tms-selection"><h2>@(_new?(Kind=="terminals"?"Add terminal":"Add customer"):Kind=="terminals"?TerminalHeading:_record.Id)</h2>
     @if (!_new && Kind=="terminals") { <DeleteRecordButton @key="_record.Id" RecordType="terminal" Name="@TerminalHeading" ButtonText="Delete" Disabled="@_busy" OnDelete="Delete" /> }
     <button class="outline-button" disabled="@_busy" @onclick="Cancel">Cancel</button><button class="primary-button" disabled="@_busy" @onclick="Save">@(_busy?"Saving…":"Save")</button></div>
-    @if(Kind=="customers" && !_new){<CustomerPlanningEditor @key="_record.Id" Code="@_record.Id" />}
-    @if(Kind=="customers" && !_new){<DockHoursEditor @key="_record.Id" Code="@_record.Id" InitialAddress="@CustomerDockAddress" />}
+    @if(Kind=="customers" && !_new){<CustomerPlanningEditor @key="(nameof(CustomerPlanningEditor), _record.Id)" Code="@_record.Id" />}
+    @if(Kind=="customers" && !_new){<DockHoursEditor @key="(nameof(DockHoursEditor), _record.Id)" Code="@_record.Id" InitialAddress="@CustomerDockAddress" />}
     <div class="edit-groups">
-    @foreach(var group in _record.Fields.Where(field => Kind=="terminals" || field.Kind is not ("latitude" or "longitude")).GroupBy(FieldGroup))
+    @foreach(var group in _record.Fields.GroupBy(FieldGroup))
     {
         <fieldset class="edit-group" disabled="@_busy">@if(Kind!="terminals" || group.Key!="Identification & assignment"){<legend>@(Kind=="terminals" && group.Key=="Contact details"?"Contact":group.Key)</legend>}<div class="master-fields">
         @foreach(var field in group)
@@ -39,7 +39,7 @@ else
             }
             </label>
         }
-        @if(Kind=="terminals" && group.Key=="Address")
+        @if(group.Key=="Address")
         {
             <div class="address-lookup"><button type="button" class="outline-button" title="Look up coordinates" aria-label="Look up coordinates" disabled="@_busy" @onclick="LookUp"><span class="mdi mdi-map-search-outline" aria-hidden="true"></span></button></div>
         }
@@ -73,11 +73,14 @@ else
         else if(FieldGroup(field)=="Address") _coordinatesProvided=false;
     }
     async Task LookUp()=>await Run(async()=>{
-        using var response=await Http.PostAsJsonAsync($"{Url}/lookup-address",new NovaMasterEdit(_record!.Revision,_values));
+        var values=Kind=="terminals" ? _values : _values.Where(p=>p.Key.StartsWith("AC_"))
+            .ToDictionary(p=>p.Key=="AC_COUNTRY_CD"?"LM_COUNTRY":"LM_"+p.Key[3..],p=>p.Value);
+        using var response=await Http.PostAsJsonAsync("api/v1/aurora/firebird/masters/terminals/lookup-address",new NovaMasterEdit(_record!.Revision,values));
         await ApiResponse.Check(response);
         var result=(await response.Content.ReadFromJsonAsync<TerminalAddressLookupResult>())!;
         if(result.Error is not null){_error=result.Error;return;}
-        _values["LM_LATITUDE"]=result.Latitude;_values["LM_LONGITUDE"]=result.Longitude;
+        var prefix=Kind=="terminals"?"LM_":"AC_";
+        _values[prefix+"LATITUDE"]=result.Latitude;_values[prefix+"LONGITUDE"]=result.Longitude;
         _coordinatesProvided=true;
     });
     protected override async Task OnParametersSetAsync(){if(_loaded==Kind)return;_loaded=Kind;_record=null;_page=0;await Load();if(Kind=="terminals" && !string.IsNullOrWhiteSpace(EditId))await Open(EditId);}
@@ -118,7 +121,7 @@ else
             TerminalRoutingRules.Validate(_node,_nodes);
         }
         var wasNew=_new;
-        var input=new NovaMasterEdit(_record!.Revision,_values){UseCoordinates=Kind=="terminals" && _coordinatesProvided};
+        var input=new NovaMasterEdit(_record!.Revision,_values){UseCoordinates=_coordinatesProvided};
         using var r=_new?await Http.PostAsJsonAsync(Url,input):await Http.PutAsJsonAsync($"{Url}/{Uri.EscapeDataString(_record.Id)}",input);
         await ApiResponse.Check(r);
         var saved=(await r.Content.ReadFromJsonAsync<NovaMasterDocument>())!;

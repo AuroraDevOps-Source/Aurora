@@ -20,10 +20,37 @@
         else {<label><input type="checkbox" @bind="p.KeepDeliveriesTogether" /> Keep compatible deliveries to the same destination together</label>}
         <div class="master-fields">
             <label class="field">Estimated cubes per piece<InputNumber @bind-Value="p.EstimatedCubesPerPiece" /><small>Used only when actual cubes are missing. Leave blank when no reliable estimate is available.</small></label>
+            <label class="field">Fixed service minutes<InputNumber @bind-Value="p.FixedServiceMinutes" min="0" max="1440" /><small>Blank uses the default when no handling estimate applies.</small></label>
+            <label class="field">Learn service time from the last 90 days<select @bind="p.LearningBasis"><option value="">Off</option><option value="piece">Minutes per piece</option><option value="lb">Minutes per lb</option></select>
+                <small>With at least three timed deliveries, use the learned handling rate instead of manual rates. Fixed minutes are added once.</small></label>
             <label class="field">Setup minutes per stop<InputNumber @bind-Value="p.SetupMinutes" /></label>
             <label class="field">Handling minutes per piece<InputNumber @bind-Value="p.MinutesPerPiece" /></label>
             <label class="field">Handling minutes per cube<InputNumber @bind-Value="p.MinutesPerCube" /></label>
         </div>
+        <fieldset>
+            <legend>Dwell defaults</legend>
+            <p>Bill To defaults take priority over destination defaults. Leave service automatic to use existing handling rates or shipment standards.</p>
+            <div class="master-fields">
+                <label class="field">Shipment type<select @bind="p.ShipmentType">
+                    <option value="">Use Nova mapping</option>
+                    @foreach(var type in FreightVocabulary.BillTypes){<option>@type</option>}
+                </select></label>
+                <label class="field">Delivery service<select @bind="p.DeliveryService">
+                    <option value="">Automatic</option>
+                    @foreach(var service in StopDwell.Delivery.Keys){<option>@service</option>}
+                </select></label>
+                <label class="field">Pickup service<select @bind="p.PickupService">
+                    <option value="">Automatic</option>
+                    @foreach(var service in StopDwell.Pickup.Keys){<option>@service</option>}
+                </select></label>
+            </div>
+        </fieldset>
+        <fieldset><legend>Required driver qualifications for delivery</legend>
+            <label><input type="checkbox" @bind="p.RequireTwic" /> TWIC card</label>
+            <label><input type="checkbox" @bind="p.RequireDoc" /> DOC</label>
+            <label><input type="checkbox" @bind="p.RequireNcic" /> NCIC</label>
+            <label><input type="checkbox" @bind="p.RequireHazmat" /> Hazmat</label>
+        </fieldset>
         <button class="outline-button" type="button" @onclick="Save">Save planning settings</button>
         @if(_saved){<span role="status">Planning settings saved.</span>}
     }

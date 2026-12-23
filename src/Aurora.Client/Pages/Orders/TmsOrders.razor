@@ -9,7 +9,17 @@
 <section class="planning-card orders-card">
  <div class="tms-filters orders-toolbar">
  <label class="field">From date/time<input type="datetime-local" @bind="_from" @bind:after="Load" disabled="@_busy" /></label><label class="field">To date/time<input type="datetime-local" step="1" @bind="_to" @bind:after="Load" disabled="@_busy" /></label>
- <label class="field">Status<select @bind="_status" @bind:after="Load" disabled="@_busy"><option value="">All statuses</option>@foreach(var s in WorkspaceOrderStatus.All){<option value="@s">@WorkspaceOrderStatus.Label(s)</option>}</select></label>
+ <label class="field">Order view<select @bind="_status" @bind:after="Load" disabled="@_busy">
+     <optgroup label="Planning">
+         <option value="@WorkspaceOrderStatus.Ready">Ready to route</option>
+         <option value="held">On hold</option>
+         <option value="appointments">Awaiting appointment</option>
+     </optgroup>
+     <option value="">All orders</option>
+     <optgroup label="Order status">
+         @foreach(var s in WorkspaceOrderStatus.All.Where(s=>s is not (WorkspaceOrderStatus.Ready or "AwaitingAppointment"))){<option value="@s">@WorkspaceOrderStatus.Label(s)</option>}
+     </optgroup>
+ </select></label>
  <label class="field">Terminal<select @bind="_terminalFilter" @bind:after="Load" disabled="@_busy"><option value="">All terminals</option>@foreach(var terminal in _terminals){<option value="@terminal.Id">@terminal.Code · @terminal.Name</option>}</select></label>
  <label class="field order-search">Search<input @bind="_search" @bind:event="oninput" @onkeydown="SearchKeyDown" disabled="@_busy" placeholder="PRO, customer, city, reference" title="Press Enter to search" /></label>
  <button class="primary-button" disabled="@(_busy || _edit is not null || _selected.Count==0)" @onclick="OptimizeSelected">Optimize routes</button>@if(_selected.Count>0){<button class="text-button" disabled="@_busy" @onclick="ClearSelection">Clear selection</button>}<button class="primary-button" @onclick="New" disabled="@(_busy || _edit is not null)">Add order</button></div>
@@ -22,7 +32,7 @@
   </div>
  }
  <div class="orders-count" role="status"><strong>@_orders.Count orders</strong><span>@_selected.Count selected</span></div><div class="manifest-table-wrap tms-crud-grid"><table class="manifest-table"><thead><tr><th><input type="checkbox" aria-label="Select all listed orders" checked="@AllSelected" disabled="@(_busy || _edit is not null || _orders.Count==0)" @onchange="SelectAll" /></th><th>PRO / Order</th><th>Scheduled</th><th>Customer</th><th>City</th><th>Terminal</th><th>Status</th><th>Manifest</th><th></th></tr></thead><tbody>
- @foreach(var o in _orders){<EditGridRow Class="@(o.Hot ? "hot-order" : null)" Disabled="@(_busy || _edit is not null)" OnEdit="()=>Edit(o)"><td @ondblclick:stopPropagation="true" @onkeydown:stopPropagation="true"><input @key="(Key(o), _selectionVersion)" type="checkbox" aria-label="@($"Select order {o.Id}")" title="@(o.Hold?OrderHold.Message(o.Id):"Shift-click to select a range")" checked="@_selected.Contains(Key(o))" disabled="@(_busy || _edit is not null || o.Hold)" @onclick="e=>SelectOrder(o,e)" /></td><td><strong>@o.Id</strong>@if(o.Hot){<span class="hot-badge">Hot</span>}</td><td>@o.ScheduledAt.ToLocalTime().ToString("MMM d, yyyy h:mm tt")</td><td>@o.Customer</td><td>@o.City</td><td>@(o.TerminalCode ?? _terminals.FirstOrDefault(t => t.Id == o.TerminalId)?.Code ?? "Unassigned")</td><td><span class="status-badge status-@(o.Status.ToLowerInvariant())">@WorkspaceOrderStatus.Label(o.Status)</span>@if(o.Hold){<span class="status-badge">Hold</span>}@if(o.AppointmentRequired){<span class="appointment-required-badge">@(OrderAppointment.Missing(o)?"Awaiting appointment":"Appointment required")</span>}@if(o.OptimizationDraftId is not null){<span class="status-badge status-optimizing" title="An open optimization plan holds this order.">Optimization in Process</span>}</td><td>@o.ManifestNumber</td><td @ondblclick:stopPropagation="true" @onkeydown:stopPropagation="true">@if(ShowFreightWorkflow){<button class="text-button" disabled="@(_busy || _edit is not null || _workflowOrder is not null)" @onclick="()=>_workflowOrder=o">Freight workflow</button>}<button class="text-button" disabled="@(_busy || _edit is not null || o.ManifestId is not null)" @onclick="()=>_delete=o">Delete</button></td></EditGridRow>}
+ @foreach(var o in _orders){<EditGridRow Class="@(o.Hot ? "hot-order" : null)" Disabled="@(_busy || _edit is not null)" OnEdit="()=>Edit(o)"><td @ondblclick:stopPropagation="true" @onkeydown:stopPropagation="true"><input @key="(Key(o), _selectionVersion)" type="checkbox" aria-label="@($"Select order {o.Id}")" title="@(o.Hold?OrderHold.Message(o.Id):"Shift-click to select a range")" checked="@_selected.Contains(Key(o))" disabled="@(_busy || _edit is not null || o.Hold)" @onclick="e=>SelectOrder(o,e)" /></td><td><strong>@o.Id</strong></td><td>@o.ScheduledAt.ToLocalTime().ToString("MMM d, yyyy h:mm tt")</td><td>@o.Customer</td><td>@o.City</td><td>@(o.TerminalCode ?? _terminals.FirstOrDefault(t => t.Id == o.TerminalId)?.Code ?? "Unassigned")</td><td><span class="status-badge status-@(o.Status.ToLowerInvariant())">@WorkspaceOrderStatus.Label(o.Status)</span>@if(o.Hold){<span class="status-badge">Hold</span>}@if(!o.Hold && o.Status!="AwaitingAppointment" && OrderAppointment.Missing(o)){<span class="appointment-required-badge">Awaiting appointment</span>}@if(o.OptimizationDraftId is not null){<span class="status-badge status-optimizing" title="An open optimization plan holds this order.">Optimization in Process</span>}</td><td>@o.ManifestNumber</td><td @ondblclick:stopPropagation="true" @onkeydown:stopPropagation="true">@if(ShowFreightWorkflow){<button class="text-button" disabled="@(_busy || _edit is not null || _workflowOrder is not null)" @onclick="()=>_workflowOrder=o">Freight workflow</button>}<button class="text-button" disabled="@(_busy || _edit is not null || o.ManifestId is not null)" @onclick="()=>_delete=o">Delete</button></td></EditGridRow>}
  </tbody></table></div>
  @if(_orders.Count==0){<p>No orders match these filters.</p>}
 </section>
@@ -58,8 +68,8 @@
 <fieldset disabled="@_busy" class="tms-edit-fields"><div class="order-summary-panel"><div class="manifest-edit-grid order-header-fields">
 <label class="field">PRO / Order<input @bind="e.Id" disabled="@(!_new)" maxlength="200" /></label>
 <label class="line-haul-toggle"><input type="checkbox" @bind="e.Hold" /><span>Hold</span></label>
-<label class="line-haul-toggle"><input type="checkbox" @bind="e.Hot" /><span>Hot</span></label><span class="field-hint">Hot orders must ship in the selected plan. Hold still blocks routing.</span>
-<label class="line-haul-toggle"><input type="checkbox" @bind="e.AppointmentRequired" /><span>Appointment Required</span></label><span class="field-hint">Orders without a confirmed appointment stay off routes, including Hot orders.</span>
+<label class="line-haul-toggle" title="Must be included in the selected plan. Delivery follows the normal stop sequence."><input type="checkbox" @bind="e.Hot" /><span>Must ship (Hot)</span></label>
+<label class="line-haul-toggle"><input type="checkbox" @bind="e.AppointmentRequired" /><span>Appointment Required</span></label>
 <label class="field">Scheduled date/time<input type="datetime-local" @bind="_scheduled" /></label>
 <label class="field">Status<select @bind="e.Status" disabled>@foreach(var s in WorkspaceOrderStatus.All.Where(s=>e.ManifestId is not null || !new[]{"Routed","Dispatched","InTransit","OutForDelivery"}.Contains(s))){<option value="@s">@WorkspaceOrderStatus.Label(s)</option>}</select></label>
 <label class="field">Work type<select @bind="e.WorkType"><option>Delivery</option><option>Pickup</option></select></label><label class="field">Receiving terminal<select @bind="e.ReceivingTerminal"><option value="">Deliver locally</option>@foreach(var terminal in _terminals){<option value="@terminal.Code">@terminal.Code · @terminal.Name</option>}</select></label>
@@ -200,7 +210,16 @@
  protected override async Task OnInitializedAsync(){if(!EditorOnly)await Load();if(!string.IsNullOrWhiteSpace(EditPro)){TmsOrder? found=null;await Run(async()=>{var matches=(await Http.GetFromJsonAsync<List<TmsOrder>>("api/v1/tms/orders?search="+Uri.EscapeDataString(EditPro))??[]).Where(o=>o.Id==EditPro).ToArray();if(matches.Length!=1)throw new FormatException(matches.Length==0?"Order no longer exists.":"More than one order has this number. Open it from the orders list.");found=matches[0];});if(found is not null)await Edit(found);}}
  async Task Run(Func<Task> action){if(_busy)return;_busy=true;_error=null;try{await action();}catch(Exception ex){_error=ex.Message;}finally{_busy=false;}}
  async Task Check(HttpResponseMessage r){if(!r.IsSuccessStatusCode)throw new FormatException((await r.Content.ReadFromJsonAsync<ApiErrorDto>())?.Error??"Request failed.");}
- async Task Load()=>await Run(async()=>{if(_from>_to)throw new FormatException("End must follow start.");_terminals=await Http.GetFromJsonAsync<List<TerminalDto>>("api/v1/tms/terminals")??[];var url="api/v1/tms/orders?status="+Uri.EscapeDataString(_status)+"&search="+Uri.EscapeDataString(_appliedSearch);if(_terminalFilter is {} terminal)url+="&terminal="+terminal;foreach(var pair in new[]{("from",_from),("to",_to)})if(pair.Item2 is {} d)url+="&"+pair.Item1+"="+Uri.EscapeDataString(await JS.InvokeAsync<string>("auroraWorkspace.utc",d.ToString("yyyy-MM-ddTHH:mm:ss")));_orders=await Http.GetFromJsonAsync<List<TmsOrder>>(url)??[];_openPlans=await Http.GetFromJsonAsync<List<OpenOrderDraftDto>>("api/v1/aurora/drafts")??[];var visible=_orders.Select(Key).ToHashSet();_selected.RemoveWhere(key=>!visible.Contains(key));_selectionAnchor=null;_selectionVersion++;});
+ async Task Load()=>await Run(async()=>{if(_from>_to)throw new FormatException("End must follow start.");_terminals=await Http.GetFromJsonAsync<List<TerminalDto>>("api/v1/tms/terminals")??[];var url="api/v1/tms/orders?status="+Uri.EscapeDataString(_status is "held" or "appointments"?"":_status)+"&search="+Uri.EscapeDataString(_appliedSearch);if(_terminalFilter is {} terminal)url+="&terminal="+terminal;foreach(var pair in new[]{("from",_from),("to",_to)})if(pair.Item2 is {} d)url+="&"+pair.Item1+"="+Uri.EscapeDataString(await JS.InvokeAsync<string>("auroraWorkspace.utc",d.ToString("yyyy-MM-ddTHH:mm:ss")));var orders=await Http.GetFromJsonAsync<List<TmsOrder>>(url)??[];
+     _orders=_status switch
+     {
+         WorkspaceOrderStatus.Ready=>orders.Where(o=>!o.Hold && !OrderAppointment.Missing(o)).ToList(),
+         "held"=>orders.Where(o=>o.Hold).ToList(),
+         "appointments"=>orders.Where(o=>!o.Hold && (o.Status=="AwaitingAppointment" ||
+             o.Status is WorkspaceOrderStatus.Ready or "Pending" && OrderAppointment.Missing(o))).ToList(),
+         _=>orders
+     };
+     _openPlans=await Http.GetFromJsonAsync<List<OpenOrderDraftDto>>("api/v1/aurora/drafts")??[];var visible=_orders.Where(o=>!o.Hold).Select(Key).ToHashSet();_selected.RemoveWhere(key=>!visible.Contains(key));_selectionAnchor=null;_selectionVersion++;});
  async Task CancelOpenPlan(Guid id)
  {
      var cancelled=false;

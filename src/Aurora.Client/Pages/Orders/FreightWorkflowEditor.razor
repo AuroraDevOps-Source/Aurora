@@ -29,7 +29,10 @@
         <fieldset disabled="@(!_editing || _busy)" class="tms-edit-fields">
             <div class="manifest-edit-grid">
                 <label class="field">Freight bill type<select @bind="w.BillType">@foreach (var type in FreightVocabulary.BillTypes) { <option>@type</option> }</select></label>
-                <label class="field">Service promised<input @bind="w.Service" maxlength="200" placeholder="White glove with assembly" /></label>
+                <label class="field">Service promised<input @bind="w.Service" maxlength="200" list="dwell-services" placeholder="WG4 Assembly" /></label>
+                <datalist id="dwell-services">
+                    @foreach(var service in StopDwell.Delivery.Keys.Union(StopDwell.Pickup.Keys)){<option value="@service"></option>}
+                </datalist>
                 <label class="field">Pricing agreement / tariff reference<input @bind="w.PricingAgreement" maxlength="200" /></label>
                 <label class="field">Currency<input @bind="w.Currency" maxlength="3" disabled="@(w.Events.Count > 0)" /></label>
             </div>

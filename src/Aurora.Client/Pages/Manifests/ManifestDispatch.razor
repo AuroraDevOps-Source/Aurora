@@ -29,10 +29,10 @@
         <label><input type="checkbox" checked="@d.OptimizationLocked" disabled="@(!d.CanEdit || d.Consolidation is not null)" @onchange="SetPlanningLock" /> Lock from optimization</label>
         @if(!d.CanEdit){<p>Dispatched, started, and closed manifests are excluded from optimization.</p>}
         <div class="manifest-assignment-fields">
-            <label class="field">Driver<select @bind="_driver" disabled="@(!d.CanEdit)"><option value="0">Select driver</option>
+            <label class="field">Driver<select @bind="_driver" @bind:after="DriverChanged" disabled="@(!d.CanEdit || d.PlannedDriverId is > 0)"><option value="0">Select driver</option>
                 @foreach(var item in d.Drivers){<option value="@item.Id" disabled="@(d.CanEdit && item.Unavailable is not null)">@OptionLabel(item,d.CanEdit)</option>}
             </select></label>
-            <label class="field">Truck<select @bind="_truck" disabled="@(!d.CanEdit || d.PlannedTruckId is not null)"><option value="0">Select truck</option>
+            <label class="field">Truck<select @bind="_truck" @bind:after="TruckChanged" disabled="@(!d.CanEdit || d.PlannedTruckId is not null)"><option value="0">Select truck</option>
                 @foreach(var item in d.Trucks){<option value="@item.Id" disabled="@(d.CanEdit && item.Unavailable is not null)">@OptionLabel(item,d.CanEdit)</option>}
             </select></label>
             <label class="field">Status<select @bind="_status" disabled="@(d.AllowedStatuses.Length==0)">
@@ -43,6 +43,10 @@
                 <label class="field">@(_status=="ENR"?"Actual departure":"Actual return / close")<input type="datetime-local" @bind="_occurredAt" /><small>@d.TimeZone</small></label>
             }
         </div>
+        @if(_suggestedDriver || _suggestedTruck)
+        {
+            <small role="status">Usual @(_suggestedDriver ? "driver" : "truck") selected. Confirm the pairing before saving.</small>
+        }
         @if(d.AllowedStatuses.Length>0)
         {
             <div class="popup-actions">
@@ -61,10 +65,10 @@
         @if(d.DispatchedAt is {} dispatched){<p>Dispatched @dispatched.ToString("MMM d, yyyy h:mm tt")</p>}
         @if(d.DepartedAt is {} departed){<p>Departed @departed.ToString("MMM d, yyyy h:mm tt")</p>}
         @if(d.ClosedAt is {} closed){<p>Closed @closed.ToString("MMM d, yyyy h:mm tt")</p>}
-        @if(d.CanEdit && _status!=d.StatusCode)
+        @if(d.CanEdit)
         {
-            @if(_driver<=0){<p class="alert" role="alert">Select a driver before changing the manifest status.</p>}
-            @if(_truck<=0){<p class="alert" role="alert">Select a truck before changing the manifest status.</p>}
+            @if(_status!=d.StatusCode && _driver<=0){<p class="alert" role="alert">Select a driver before changing the manifest status.</p>}
+            @if(_status!=d.StatusCode && _truck<=0){<p class="alert" role="alert">Select a truck before changing the manifest status.</p>}
             @foreach(var issue in SelectionIssues.Concat(d.Issues)){<p class="alert" role="alert">@issue</p>}
         }
         @if(_status=="CPLT" && d.StatusCode!="CPLT" && d.CloseIssue is {} closeIssue){<p class="alert" role="alert">@closeIssue</p>}
@@ -91,6 +95,18 @@
     [Parameter] public long ManifestId {get;set;}
     [Parameter] public EventCallback<NovaDispatchDocument> OnSaved {get;set;}
     NovaDispatchDocument? _document;
+    // Write responses contain the updated availability. Retain the editor-only
+    // route and default drivers loaded by GET until the next explicit refresh.
+    async Task<NovaDispatchDocument> UpdatedDocument(HttpResponseMessage response)
+    {
+        var updated=(await response.Content.ReadFromJsonAsync<NovaDispatchDocument>())!;
+        var defaults=_document!.Trucks.ToDictionary(t=>t.Id,t=>t.DefaultDriverId);
+        return updated with
+        {
+            PlannedRoute=_document.PlannedRoute,
+            Trucks=updated.Trucks.Select(t=>t with { DefaultDriverId=defaults.GetValueOrDefault(t.Id) }).ToArray()
+        };
+    }
     async Task SetPlanningLock(ChangeEventArgs e)
     {
         if(_document is not {} document || _busy)return;
@@ -99,7 +115,7 @@
         {
             using var response=await Http.PutAsJsonAsync($"api/v1/aurora/firebird/manifests/{ManifestId}/planning-lock",new ManifestPlanningLockEdit(document.Revision,e.Value is true));
             await ApiResponse.Check(response);
-            _document=(await response.Content.ReadFromJsonAsync<NovaDispatchDocument>())! with{PlannedRoute=document.PlannedRoute};
+            _document=await UpdatedDocument(response);
             await OnSaved.InvokeAsync(_document);
         }
         catch(Exception ex){_error=ex.Message;}
@@ -108,10 +124,36 @@
     async Task ReleaseConsolidation()
     {
         if(_busy||_document is not {} d)return;_busy=true;_error=null;
-        try{using var r=await Http.PostAsJsonAsync(Url+"/release-consolidation",new ConsolidationRelease(d.Revision));await ApiResponse.Check(r);_document=await r.Content.ReadFromJsonAsync<NovaDispatchDocument>();Reset();await OnSaved.InvokeAsync(_document);}
+        try{using var r=await Http.PostAsJsonAsync(Url+"/release-consolidation",new ConsolidationRelease(d.Revision));await ApiResponse.Check(r);_document=await UpdatedDocument(r);Reset();await OnSaved.InvokeAsync(_document);}
         catch(Exception e){_error=e.Message;}finally{_busy=false;}
     }
     long _driver,_truck;
+    bool _suggestedDriver, _suggestedTruck;
+    void DriverChanged()
+    {
+        _suggestedDriver=false;
+        if(_document is { PlannedTruckId: null } d && (_truck==0 || _suggestedTruck))
+        {
+            _truck=d.SuggestedTruck(_driver)??0;
+            _suggestedTruck=_truck>0;
+        }
+        UpdateAssignment();
+    }
+    void TruckChanged()
+    {
+        _suggestedTruck=false;
+        if(_document is { PlannedDriverId: null } d && (_driver==0 || _suggestedDriver))
+        {
+            _driver=d.SuggestedDriver(_truck)??0;
+            _suggestedDriver=_driver>0;
+        }
+        UpdateAssignment();
+    }
+    void UpdateAssignment()
+    {
+        if(_document is not { CanEdit: true } d || d.StatusCode=="ASG" || _status=="DPCH")return;
+        _status=d.CanAssign(_driver,_truck)?"ASG":d.StatusCode;
+    }
     string _status="", _notes="";
     bool _notesSaved;
     string PlannedTime(DateTimeOffset? time)=>time is {} value ? TimeZoneInfo.ConvertTime(value,TimeZoneInfo.FindSystemTimeZoneById(_document!.TimeZone)).ToString("MMM d, h:mm tt") : "—";
@@ -126,7 +168,17 @@
     static string Label(string code,string fallback)=>code switch{"UNAS"=>"Unassigned","ASG"=>"Assigned","DPCH"=>"Dispatched","ENR"=>"In transit","CPLT"=>"Closed",_=>fallback};
     static string OptionLabel(NovaDispatchOption item,bool editing)=>!editing || item.Unavailable is null?item.Name:$"{item.Name} — {item.Unavailable}";
     protected override Task OnInitializedAsync()=>Load();
-    void Reset(){_driver=_document?.DriverId??_document?.PlannedDriverId??0;_truck=_document?.TruckId??_document?.PlannedTruckId??0;_status=_document?.StatusCode??"";_occurredAt=null;_error=null;_notes=_document?.Notes??"";_notesSaved=false;}
+    void Reset()
+    {
+        _suggestedDriver=_suggestedTruck=false;
+        _driver=_document?.DriverId??_document?.PlannedDriverId??0;
+        _truck=_document?.TruckId??_document?.PlannedTruckId??0;
+        _status=_document?.StatusCode??"";
+        _occurredAt=null;_error=null;_notes=_document?.Notes??"";_notesSaved=false;
+        if(_document is {CanEdit:true, PlannedTruckId: >0} && _driver==0)TruckChanged();
+        else if(_document is {CanEdit:true, PlannedDriverId: >0} && _truck==0)DriverChanged();
+        else UpdateAssignment();
+    }
     async Task Load()
     {
         if(_busy)return;_busy=true;_error=null;
@@ -141,7 +193,7 @@
         {
             using var response=await Http.PutAsJsonAsync(Url+"/notes",new NovaManifestNotesEdit(d.Revision,_notes));
             await ApiResponse.Check(response);
-            _document=(await response.Content.ReadFromJsonAsync<NovaDispatchDocument>())! with { PlannedRoute=d.PlannedRoute };
+            _document=await UpdatedDocument(response);
             _notes=_document.Notes;_notesSaved=true;
         }
         catch(Exception e){_error=e.Message;}
@@ -153,7 +205,7 @@
         try
         {
             using var r=await Http.PutAsJsonAsync(Url+"/status",new NovaManifestStatusEdit(_document!.Revision,_status,_driver,_truck,_occurredAt));
-            await ApiResponse.Check(r);_document=(await r.Content.ReadFromJsonAsync<NovaDispatchDocument>())! with { PlannedRoute=_document?.PlannedRoute };
+            await ApiResponse.Check(r);_document=await UpdatedDocument(r);
             var pendingNotes=_notes;Reset();_notes=pendingNotes;await OnSaved.InvokeAsync(_document);
         }
         catch(Exception e){_error=e.Message;}finally{_busy=false;}

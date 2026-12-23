@@ -94,12 +94,15 @@ public sealed class PlanningSessions
             if (existing is not null)
                 return existing.Fingerprint != fingerprint ? Error(409, "This session already belongs to different plan inputs.") : Results.Ok(View(existing));
             var prepared = PlanningRequest.Prepare(input);
+            try { prepared = await RoadAccess.CheckAsync(prepared, _settings, CancellationToken.None); }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+            { return Error(502, "PTV could not verify road access. No optimization was submitted. Please retry."); }
             // Persist before submit; an uncertain POST is never automatically repeated.
             var saved = new Saved(input.Id, owner, fingerprint, Path.GetFileName(input.FileName), input.RequestJson, prepared, DateTimeOffset.UtcNow, WorkspaceDraftId: input.WorkspaceDraftId);
             Save(saved);
             if(PlanningEligibility.AllBlocked(prepared))
             {
-                var result=OptimizationService.Describe(saved.FileName,prepared,DockHoursResult.EmptyRun(),["No orders meet the appointment and dock-hour requirements. No optimization was submitted."]);
+                var result=OptimizationService.Describe(saved.FileName,prepared,DockHoursResult.EmptyRun(),["No orders passed the routing checks. See Left off for details. No optimization was submitted."]);
                 saved=saved with {Status="SUCCEEDED",Result=result,Candidates=[new("DOCK_HOURS",DateTimeOffset.UtcNow,result)]};
                 Save(saved);return Results.Ok(View(saved));
             }

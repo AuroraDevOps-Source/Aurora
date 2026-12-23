@@ -47,9 +47,11 @@ public sealed partial class FirebirdRoutingSource
         var types=(await db.QueryAsync<NovaEquipmentType>(new CommandDefinition("SELECT CTT_ID AS Id, TRIM(CTT_DESC) AS Name FROM CT_TYPE WHERE CTT_CODE<>'DRV' ORDER BY CTT_DESC",cancellationToken:ct))).ToArray();
         return new(terminals.Select(t=>t.Code).ToArray(),statuses){EquipmentTypes=types,TerminalNames=terminals.ToDictionary(t=>t.Code,t=>t.Name ?? "")};
     }
-    public async Task<NovaRecordPage> RecordList(string kind,string? search,int page,CancellationToken ct,string? terminal=null,int? status=null,bool readyOnly=false,bool unknownTerminal=false)
+    public async Task<NovaRecordPage> RecordList(string kind,string? search,int page,CancellationToken ct,string? terminal=null,int? status=null,bool readyOnly=false,bool unknownTerminal=false,string? workQueue=null)
     {
         RecordKind(kind);
+        if(workQueue is not null && (kind!="orders" || readyOnly || status is not null || workQueue is not ("held" or "appointments")))
+            throw new FormatException("Choose one order view.");
         if(page<0 || page>100000 || search?.Length>100)throw new FormatException("Invalid search or page.");
         var pageSize = kind == "orders" ? 250 : 50;
         await using var db=await Open(ct);
@@ -106,7 +108,27 @@ public sealed partial class FirebirdRoutingSource
             filter+=$" AND EXISTS(SELECT 1 FROM OPS_STOP_REC s WHERE s.OPS_ORDER_ID=h.PB_ID AND {NativeRoutingSql.Ready()})";
         }
         else if(kind=="orders" && status is not null)filter+=$" AND {NativeRoutingSql.Status("h","currentStop")}=@status";
-        var rows=(await db.QueryAsync<RecordRow>(new CommandDefinition(sql+filter+(kind=="fleet"?" ORDER BY h.EH_UNIT_ID":" ORDER BY h.PB_ID DESC")+" ROWS @first TO @last",new { search=search?.Trim(),nativeOrderId=NovaOrderSearch.NativeId(search),terminal,status,readyStatuses,pickupStatuses,first=page*pageSize+1,last=page*pageSize+pageSize+1 },cancellationToken:ct))).ToArray();
+        var args=new DynamicParameters(new { search=search?.Trim(),nativeOrderId=NovaOrderSearch.NativeId(search),terminal,status,readyStatuses,pickupStatuses,first=page*pageSize+1,last=page*pageSize+pageSize+1 });
+        if(kind=="orders" && (readyOnly || workQueue is not null))
+        {
+            // Apply Aurora flags before Firebird pagination so hidden rows never consume a page.
+            await using var pg=await factory.OpenConnectionAsync(ct);
+            var flags=(await pg.QueryAsync<QueueFlag>(new CommandDefinition("""
+                SELECT order_id AS OrderId, hold FROM aurora_order_routing
+                WHERE tenant_id=@TenantId AND source_key=@SourceKey AND (hold OR appointment_required)
+                """,new{tenant.TenantId,Options.SourceKey},cancellationToken:ct))).ToArray();
+            var held=FlaggedOrders(flags.Where(f=>f.Hold && workQueue!="appointments"),"held",args);
+            var required=FlaggedOrders(flags.Where(f=>!f.Hold && workQueue!="held"),"required",args);
+            // Nova uses a lone start as a confirmed fixed time. A hold takes precedence.
+            var awaiting=$"({required} AND (currentStop.OPS_APPT_LOW IS NULL OR (currentStop.OPS_APPT_HIGH IS NOT NULL AND currentStop.OPS_APPT_HIGH < currentStop.OPS_APPT_LOW)))";
+            filter+=workQueue switch
+            {
+                "held"=>$" AND {held}",
+                "appointments"=>$" AND {awaiting} AND currentStop.OPS_DELIVERED_TIME IS NULL AND (currentStop.OPS_TYPE IS DISTINCT FROM 'P' OR COALESCE(currentStop.OPS_PICKED_UP,'N')<>'Y')",
+                _=>$" AND NOT {held} AND NOT {awaiting}"
+            };
+        }
+        var rows=(await db.QueryAsync<RecordRow>(new CommandDefinition(sql+filter+(kind=="fleet"?" ORDER BY h.EH_UNIT_ID":" ORDER BY h.PB_ID DESC")+" ROWS @first TO @last",args,cancellationToken:ct))).ToArray();
         var routing=kind=="orders"?await OrderRouting(rows.Take(pageSize).Select(r=>r.Id).ToArray(),ct):new Dictionary<long,OrderRoutingRow>();
         var manifests=new Dictionary<long,long[]>();
         if(kind=="orders" && rows.Length>0)
@@ -140,6 +162,19 @@ public sealed partial class FirebirdRoutingSource
                 : DataRequirements.Order(r.Deliveries,r.WorkType!="Pickup" && routing.GetValueOrDefault(r.Id)?.ReceivingTerminal is not null?0:r.MissingCoordinates,r.Terminal,r.KnownTerminal is not null).Select(i=>r.WorkType=="Pickup"?i with {Message=i.Message.Replace("delivery","pickup",StringComparison.OrdinalIgnoreCase)}:i)
                     .Concat(r.CompletedDeliveries > 0 ? new[] { new DataRequirementIssue("order-delivered", "This stop is already completed in Nova.") } : []).ToArray()
         }).ToArray(),rows.Length>pageSize);
+    }
+    private sealed record QueueFlag(long OrderId,bool Hold);
+    private static string FlaggedOrders(IEnumerable<QueueFlag> flags,string prefix,DynamicParameters args)
+    {
+        // Keep each IN list below Firebird's limit, even on large queues.
+        var groups=new List<string>();
+        foreach(var ids in flags.Select(f=>f.OrderId).Chunk(500))
+        {
+            var name=prefix+groups.Count+"_ids";
+            args.Add(name,ids);
+            groups.Add($"h.PB_ID IN @{name}");
+        }
+        return groups.Count==0?"(1=0)":"("+string.Join(" OR ",groups)+")";
     }
     private sealed class RecordRow {
         public string Make {get;set;}="";
